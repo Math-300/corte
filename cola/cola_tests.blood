@@ -1,0 +1,115 @@
+namespace cola
+
+fn con(videos: u64, editores: u64, cupo: u64) -> Cola {
+    let c = Cola.nueva(editores, cupo)
+    for _ in 0..videos { let _ = c.mete() }
+    c
+}
+
+test "cinco editores toman cinco videos distintos y el sexto espera" {
+    let c = con(6, 5, 5)
+    for e in 0..5 { assert c.toma(e, 0) == .Some(e) }
+    assert c.toma(5, 0) == .None
+    assert c.cuantos(.EnFila) == 1
+    // Pedir otra vez no da un segundo video: devuelve el que ya tiene.
+    assert c.toma(2, 9) == .Some(2) && c.ocupados() == 5
+}
+
+test "el cupo frena a los que sobran y pausar no quita lo empezado" {
+    let c = con(4, 5, 2)
+    assert c.toma(0, 0) == .Some(0) && c.toma(1, 0) == .Some(1) && c.toma(2, 0) == .None
+    c.pausa = true
+    assert c.entrega(0, 0) && c.toma(0, 0) == .None && c.toma(1, 0) == .Some(1)
+}
+
+test "nadie revisa lo suyo y revisar va antes que empezar" {
+    let c = con(3, 2, 2)
+    assert c.toma(0, 0) == .Some(0) && c.entrega(0, 0) && c.es(0, .PorRevisar)
+    // El 0 no puede revisar el suyo: empieza otro. El 1 revisa antes de empezar nada.
+    assert c.toma(0, 0) == .Some(1) && c.es(1, .Editando)
+    assert c.toma(1, 0) == .Some(0) && c.es(0, .Revisando)
+    let solo = con(1, 1, 1)
+    assert solo.toma(0, 0) == .Some(0) && solo.entrega(0, 0) && solo.toma(0, 0) == .Some(0) && solo.es(0, .Revisando)
+}
+
+test "sin visto bueno no se hace el video, y se hacen de dos en dos" {
+    let c = con(3, 2, 2)
+    for id in 0..3 {
+        assert c.toma(0, 0) == .Some(id) && c.entrega(id, 0) && c.toma(1, 0) == .Some(id) && c.entrega(id, 1)
+    }
+    assert c.cuantos(.Espera) == 3 && c.hace(0) == .None
+    for id in 0..3 { assert c.aprueba(id) }
+    assert !c.aprueba(0)
+    assert c.hace(0) == .Some(0) && c.hace(0) == .Some(1) && c.hace(0) == .None
+    assert c.hecho(0, true) && c.es(0, .Listo) && c.hace(0) == .Some(2)
+    // Tocar algo listo pide otra vez el visto bueno.
+    c.reabre(0)
+    assert c.es(0, .Espera)
+}
+
+test "el editor que se cae no pierde el video ni lo sigue escribiendo" {
+    let c = con(2, 3, 3)
+    assert c.toma(0, 0) == .Some(0) && c.late(0, 0, 1000)
+    assert c.caduca(1000 + PACIENCIA_MS).len() == 0
+    let mudos = c.caduca(1001 + PACIENCIA_MS)
+    assert mudos.len() == 1 && mudos[0] == 0
+    assert !c.late(0, 0, 5) && !c.entrega(0, 0)
+    // Vuelve de primero, para otro.
+    assert c.toma(1, 9) == .Some(0)
+}
+
+test "al tercer tropiezo lo mira una persona" {
+    let c = con(1, 2, 2)
+    for _ in 0..INTENTOS {
+        assert c.toma(0, 0) == .Some(0)
+        assert c.caduca(PACIENCIA_MS + 1).len() == 1
+    }
+    assert c.es(0, .Atascado) && c.toma(0, 0) == .None
+    assert c.corrige(0) && c.toma(0, 0) == .Some(0)
+}
+
+test "adelantar y retirar respetan el orden de los demás" {
+    let c = con(4, 1, 1)
+    c.primero(2)
+    assert c.fichas[0].id == 2 && c.fichas[1].id == 0 && c.fichas[2].id == 1 && c.fichas[3].id == 3
+    assert c.retira(0) && !c.retira(0) && c.fichas.len() == 3
+    assert c.mete() == 4
+}
+
+/// Veinte jornadas al azar, con caídas, devoluciones y renders que fallan: las reglas se cumplen siempre y todo termina.
+test "al azar nunca se rompe una regla y todos los videos terminan" {
+    let azar: u64 = 20261229
+    for jornada in 0..20 {
+        let editores: u64 = 1 + jornada % 5
+        let c = con(24, editores, 1 + jornada % editores)
+        let ahora: u64 = 0
+        let vueltas: u64 = 0
+        while c.cuantos(.Listo) < 24 {
+            vueltas += 1
+            assert vueltas < 20000
+            azar = (azar * 1103515245 + 12345) % 2147483648
+            ahora += azar % 4000
+            let e = (azar / 64) % editores
+            let dado = (azar / 4096) % 100
+            if c.toma(e, ahora) is .Some(id) {
+                let revisa = c.es(id, .Revisando)
+                if dado < 40 { assert c.entrega(id, e) }
+                else if dado < 46 && revisa { assert c.devuelve(id, e) }
+                else if dado > 3 { assert c.late(id, e, ahora) }
+            }
+            if dado == 7 { ahora += PACIENCIA_MS }
+            let _ = c.caduca(ahora)
+            for k in 0..24 { let id: u64 = k; if c.es(id, .Atascado) { assert c.corrige(id) }; let _ = c.aprueba(id) }
+            let _ = c.hace(ahora)
+            for k in 0..24 { let id: u64 = k; if c.es(id, .Haciendo) && dado % 3 == 0 { assert c.hecho(id, dado % 2 == 0) } }
+
+            assert c.fichas.len() == 24 && c.ocupados() <= c.cupo && c.cuantos(.Haciendo) <= c.renders
+            for q in 0..editores {
+                let n: u64 = 0
+                for f in c.fichas { if f.editor == q { n += 1; assert f.estado == .Editando || f.estado == .Revisando } }
+                assert n <= 1
+            }
+            for f in c.fichas { if f.estado == .Revisando && c.cupo > 1 { assert f.editor != f.hizo } }
+        }
+    }
+}

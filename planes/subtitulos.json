@@ -1,0 +1,11 @@
+{
+  "estilo": "cobalto",
+  "escenas": [
+    { "pieza": "voz", "dura": 3.0, "subtitulo": "caja", "texto": "Los primeros tres segundos deciden todo" },
+    { "pieza": "voz", "dura": 3.6, "subtitulo": "limpio", "texto": "Si no enganchas de entrada, la gente sigue de largo" },
+    { "pieza": "voz", "dura": 3.2, "subtitulo": "gigante", "texto": "Un buen corte nadie lo nota", "resalta": "nadie", "entra": "circulo" },
+    { "pieza": "voz", "dura": 3.3, "subtitulo": "editorial", "texto": "La música manda el ritmo de cada plano", "resalta": "ritmo", "suelo": "inverso" },
+    { "pieza": "voz", "dura": 3.0, "subtitulo": "ovalo", "texto": "El color correcto cambia la historia", "resalta": "historia" },
+    { "pieza": "voz", "dura": 3.3, "subtitulo": "tiras", "texto": "Deja de grabar sin guion y edita menos", "resalta": "guion", "suelo": "inverso" }
+  ]
+}

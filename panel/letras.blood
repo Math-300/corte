@@ -1,0 +1,224 @@
+/// Colores, texto y controles. El adaptador del navegador mide todas las letras iguales y no parte párrafos;
+/// aquí se mide con la misma fuente que pinta y cada renglón sale con su ancho exacto.
+namespace panel
+
+/// La sala es tinta de noche tirando a verde azulado: deja brillar los seis colores de los oficios y los del video.
+const HONDO: u32 = 0x0A1113
+const SALA: u32 = 0x0F1A1D
+const MESA: u32 = 0x142225
+const LUZ: u32 = 0x1B2D31
+const ALZA: u32 = 0x263B40
+const RAYA: u32 = 0x375157
+const TINTA: u32 = 0xF3F8F5
+const TENUE: u32 = 0xA9BDBF
+const APAGADO: u32 = 0x7D9396
+const NEGRO: u32 = 0x0D1517
+const FALTA: u32 = 0xFF8080
+/// Lo que usted decide va en un solo color que no usa nadie más: de naranja a frambuesa.
+const BRASA: u32 = 0xFF9446
+const FRAMBUESA: u32 = 0xFF5A80
+const SOBRE_BRASA: u32 = 0x260A10
+
+/// Un papel del texto: tamaño, grosor y color.
+@derive(Copy)
+struct Papel { tam: f32, cara: u8, color: u32 }
+fn grande() -> Papel { Papel { tam: 18.0, cara: ui.FACE_SEMIBOLD, color: TINTA } }
+fn titulo() -> Papel { Papel { tam: 15.0, cara: ui.FACE_SEMIBOLD, color: TINTA } }
+fn nombre() -> Papel { Papel { tam: 13.5, cara: ui.FACE_MEDIUM, color: TINTA } }
+fn suave() -> Papel { Papel { tam: 12.5, cara: ui.FACE_REGULAR, color: TENUE } }
+fn mal() -> Papel { Papel { tam: 12.5, cara: ui.FACE_MEDIUM, color: FALTA } }
+fn Papel.de(p: Papel, color: u32) -> Papel { Papel { tam: p.tam, cara: p.cara, color } }
+
+fn c(x: u32) -> ui.Color { ui.Color.from_rgb(x, 1.0) }
+fn tinte(x: u32, a: f32) -> ui.Color { ui.Color.from_rgb(x, a) }
+fn fijo(pt: f32) -> ui.Sizing { .Fixed { pt } }
+/// `k` de `b` sobre `a`.
+fn mezcla(a: u32, b: u32, k: f32) -> u32 {
+    let out: u32 = 0
+    for d in [65536u32, 256, 1] {
+        let x = ((a / d) % 256).to_f32()
+        let y = ((b / d) % 256).to_f32()
+        out += std.f32.round(x + (y - x) * k).to_u32() * d
+    }
+    out
+}
+
+pub fn Panel.mide(s: Panel, texto: str, p: Papel) -> f32 {
+    let peso: u64 = if p.cara == ui.FACE_MEDIUM { 1 } else if p.cara == ui.FACE_SEMIBOLD { 2 } else { 0 }
+    let n: f32 = 0.0
+    for ch in texto.chars() {
+        let q: u32 = ch
+        let en = peso * corte.SIGNOS + q.to_u64()
+        n += if q.to_u64() < corte.SIGNOS && en < s.avances.len() { s.avances[en] } else { 0.8 }
+    }
+    // El navegador ajusta el dibujo de la letra a su tamaño: un pelo de aire evita que muerda la última.
+    n * p.tam * 1.01 + 1.5
+}
+
+/// Un renglón. Lo que no cabe en `max` termina en puntos suspensivos, nunca en media letra.
+fn dice(s: Panel, mut v: ui.View<Msg>, key: str, texto: str, p: Papel, max: f32 = 2000.0) {
+    let st = v.style(ui.Style { color: .Some(c(p.color)), font: ui.Font { face: p.cara, size_pt: p.tam, explicit_face: true } })
+    let alto = std.f32.round(p.tam * 1.4)
+    let w = s.mide(texto, p)
+    if w <= max { v.text_box(key, texto, fijo(w), fijo(alto), st); return }
+    let corta = ""
+    for ch in texto.chars() {
+        let mas = "$corta"
+        std.text.push_scalar(mut mas, ch)
+        if s.mide("$mas…", p) > max { break }
+        corta = mas
+    }
+    corta = "$corta…"
+    v.text_box(key, corta, fijo(std.num.min(s.mide(corta, p), max)), fijo(alto), st)
+}
+
+/// Varios renglones. Con `tope`, el último que cabe termina en puntos suspensivos.
+fn parrafo(s: Panel, mut v: ui.View<Msg>, key: str, texto: str, p: Papel, ancho: f32, tope: u64 = 40, centro: bool = false) {
+    let filas: Vec<str> = []
+    let va = ""
+    for pal in std.text.split(texto, " ") {
+        let junto = if va == "" { "$pal" } else { "$va $pal" }
+        if va != "" && filas.len() + 1 < tope && s.mide(junto, p) > ancho { filas.push("$va"); va = "$pal" } else { va = junto }
+    }
+    if va != "" { filas.push(va) }
+    v.col(key, ui.Box { w: fijo(ancho), h: .Hug, align: if centro { .Center } else { .Start } }) { mut v => for i in 0..filas.len() { dice(s, mut v, "r$i", filas[i], p, ancho) } }
+}
+
+/// Los nombres del motor van sin tildes; en pantalla se escriben bien.
+pub fn bonito(n: str) -> str {
+    if n == "circulo" { return "Círculo" }
+    if n == "ovalo" { return "Óvalo" }
+    for (mal, bien) in [("maquina", "Máquina"), ("rapido", "rápido"), ("succion", "Succión"), ("camara", "Cámara"), ("transicion", "Transición"), ("musica", "Música"), ("boton", "Botón"), ("metalico", "metálico"), ("electrico", "eléctrico"), ("tension", "Tensión"), ("explosion", "Explosión")] {
+        if std.text.contains(n, mal) { return bonito(std.text.replace(n, mal, bien)) }
+    }
+    let out = ""
+    let primera = true
+    for ch in n.chars() {
+        let q: u32 = ch
+        std.text.push_scalar(mut out, if primera && q >= 97 && q <= 122 { q - 32 } else if q == 45 { 32 } else { q })
+        primera = false
+    }
+    out
+}
+
+fn fondo(mut v: ui.View<Msg>, color: u32, radio: f32) -> ui.StyleId { v.style(ui.Style { bg: .Some(c(color)), radius: radio, clip_children: true }) }
+/// Una superficie con luz de arriba y un filo claro: lo que está en la sala, no pintado en ella.
+fn placa(mut v: ui.View<Msg>, radio: f32) -> ui.StyleId {
+    v.style(ui.Style { radius: radio, border_w: 1.0, clip_children: true, gradient: .Some(ui.Gradient { from: c(LUZ), to: c(MESA), vertical: true, rim_alpha: 0.07 }) })
+}
+
+@derive(Copy, Eq)
+enum Peso { Normal, Accion, Puesto, Opcion, Chico }
+
+/// Una entre varias: la elegida se ve encendida y las demás se quedan atrás.
+fn una(elegida: bool) -> Peso { if elegida { .Puesto } else { .Opcion } }
+
+fn boton(s: Panel, mut v: ui.View<Msg>, key: str, label: str, peso: Peso, msg: Msg, min: f32 = 0.0, dibujo: Icono = .Nada) {
+    let brasa = peso == .Accion
+    let puesto = peso == .Puesto
+    let chico = peso == .Chico
+    let radio: f32 = 9.0
+    let st = v.style(ui.Style {
+        radius: radio, animate: true
+        bg: .Some(if brasa { tinte(0xFFFFFF, 0.0) } else if puesto { c(TINTA) } else if peso == .Normal { c(ALZA) } else { tinte(ALZA, 0.0) })
+        hover_bg: .Some(if brasa { tinte(0xFFFFFF, 0.22) } else if puesto { c(TINTA) } else { c(RAYA) })
+        pressed_bg: .Some(if brasa { tinte(0x000000, 0.18) } else if puesto { c(TENUE) } else { c(MESA) })
+    })
+    let p = Papel { tam: if chico { 12.5 } else { 13.0 }, cara: if brasa { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM }, color: if brasa { SOBRE_BRASA } else if puesto { NEGRO } else if peso == .Opcion { TENUE } else { TINTA } }
+    let lleva = dibujo != .Nada
+    let w = std.num.max(s.mide(label, p) + (if chico { 16.0 } else { 24.0 }) + (if lleva { 20.0 } else { 0.0 }), min)
+    v.stack(key, ui.Box { w: fijo(w), h: fijo(if chico { 26.0 } else { 34.0 }) }) { mut v =>
+        if brasa {
+            let fuego = v.style(ui.Style { radius: radio, gradient: .Some(ui.Gradient { from: c(BRASA), to: c(FRAMBUESA) }) })
+            v.rect("fuego", ui.Box { style: fuego, w: .Fill, h: .Fill })
+        }
+        v.rect("toca", ui.Box { style: st, w: .Fill, h: .Fill })
+        v.on_click(msg.clone())
+        v.describe_label(label)
+        v.row("t", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+            if lleva { icono(mut v, "i", dibujo, 14.0, p.color) }
+            dice(s, mut v, "l", label, p)
+        }
+    }
+}
+
+/// Un botón de solo icono, para lo que se entiende sin letras. El nombre queda para quien usa lector de pantalla.
+fn toque(mut v: ui.View<Msg>, key: str, label: str, dibujo: Icono, msg: Msg, tam: f32 = 30.0) {
+    let st = v.style(ui.Style { radius: 9.0, animate: true, bg: .Some(tinte(ALZA, 0.55)), hover_bg: .Some(c(RAYA)), pressed_bg: .Some(c(MESA)) })
+    v.stack(key, ui.Box { w: fijo(tam), h: fijo(tam) }) { mut v =>
+        v.rect("toca", ui.Box { style: st, w: .Fill, h: .Fill })
+        v.on_click(msg.clone())
+        v.describe_label(label)
+        v.col("t", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => icono(mut v, "i", dibujo, std.f32.round(tam * 0.5), TINTA) }
+    }
+}
+
+/// Reproducir y parar: el mando que más se usa, redondo y encendido.
+fn perilla(mut v: ui.View<Msg>, key: str, label: str, dibujo: Icono, msg: Msg) {
+    let fuego = v.style(ui.Style { corners: .Circle, gradient: .Some(ui.Gradient { from: c(BRASA), to: c(FRAMBUESA), vertical: true }) })
+    let st = v.style(ui.Style { corners: .Circle, animate: true, bg: .Some(tinte(0xFFFFFF, 0.0)), hover_bg: .Some(tinte(0xFFFFFF, 0.25)), pressed_bg: .Some(tinte(0x000000, 0.2)) })
+    v.stack(key, ui.Box { w: fijo(42.0), h: fijo(42.0) }) { mut v =>
+        v.rect("fuego", ui.Box { style: fuego, w: .Fill, h: .Fill })
+        v.rect("toca", ui.Box { style: st, w: .Fill, h: .Fill })
+        v.on_click(msg.clone())
+        v.describe_label(label)
+        v.col("t", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => icono(mut v, "i", dibujo, 19.0, SOBRE_BRASA) }
+    }
+}
+
+/// Un número en su pastilla.
+fn cuenta(s: Panel, mut v: ui.View<Msg>, key: str, n: u64, color: u32) {
+    let st = v.style(ui.Style { corners: .Capsule, bg: .Some(tinte(color, 0.18)) })
+    v.row(key, ui.Box { style: st, w: .Hug, h: fijo(21.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v => dice(s, mut v, "n", "$n", Papel { tam: 12.5, cara: ui.FACE_SEMIBOLD, color }) }
+}
+
+/// Una miniatura que se puede tocar, con su nombre debajo.
+fn ficha(s: Panel, mut v: ui.View<Msg>, key: str, hueco: u32, label: str, w: f32, puesta: bool, msg: Msg) {
+    let marco = v.style(ui.Style { radius: 10.0, animate: true, bg: .Some(if puesta { c(TINTA) } else { tinte(ALZA, 0.0) }), hover_bg: .Some(if puesta { c(TINTA) } else { c(APAGADO) }) })
+    let p = Papel { tam: 12.5, cara: if puesta { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }, color: if puesta { TINTA } else { TENUE } }
+    v.col(key, ui.Box { w: fijo(w), h: .Hug, gap: 4.0 }) { mut v =>
+        let filo = fondo(mut v, MESA, 8.5)
+        v.stack("f", ui.Box { w: fijo(w), h: fijo((w - 8.0) * 16.0 / 9.0 + 8.0) }) { mut v =>
+            v.rect("toca", ui.Box { style: marco, w: .Fill, h: .Fill })
+            v.on_click(msg.clone())
+            v.describe_label(label)
+            v.col("m", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(2.0) }) { mut v =>
+                v.col("filo", ui.Box { style: filo, w: .Fill, h: .Fill, pad: ui.Insets.all(2.0) }) { mut v => cuadro(mut v, "s", hueco, w - 8.0, 7.0) }
+            }
+        }
+        v.row("t", ui.Box { w: .Fill, h: .Hug, justify: .Center }) { mut v => dice(s, mut v, "t", label, p, w) }
+    }
+}
+
+/// Un cuadro del motor, de `w` de ancho y 9 a 16.
+fn cuadro(mut v: ui.View<Msg>, key: str, hueco: u32, w: f32, radio: f32) {
+    let caja = fondo(mut v, HONDO, radio)
+    v.stack(key, ui.Box { style: caja, w: fijo(w), h: fijo(w * 16.0 / 9.0) }) { mut v => v.surface("s", hueco, .Fill, .Fill) }
+}
+
+fn campo(mut v: ui.View<Msg>, key: str, label: str, f: ui.TextField, manda: (move ui.FieldChange) -> Msg) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        pad: ui.Insets.xy(12.0, 8.0), radius: 9.0, focus_for: id
+        bg: .Some(c(HONDO)), color: .Some(c(TINTA)), border_w: 1.0, border: .Some(c(RAYA)), hover_border: .Some(c(APAGADO)), pressed_border: .Some(c(BRASA))
+        font: ui.Font { face: ui.FACE_REGULAR, size_pt: 14.0, explicit_face: true }
+    })
+    v.text_field(key, label, f, ui.FieldSpec { style: st, h: fijo(36.0) }, |move x| manda(move x))
+}
+
+fn filas(mut v: ui.View<Msg>, n: u64, por: u64, aire: f32, pone: (mut ui.View<Msg>, u64) -> ()) {
+    let i: u64 = 0
+    while i < n {
+        v.row("r$i", ui.Box { w: .Fill, h: .Hug, gap: aire }) { mut v => for k in i..std.num.min(i + por, n) { pone(mut v, k) } }
+        i += por
+    }
+}
+
+/// La placa va de LUZ a MESA; este es su color cerca del borde de abajo.
+const VELO: u32 = 0x152326
+
+/// Desvanece el borde de abajo de una lista que sigue, para que no parezca cortada.
+fn velo(mut v: ui.View<Msg>, key: str, color: u32, alto: f32) {
+    let st = v.style(ui.Style { gradient: .Some(ui.Gradient { from: tinte(color, 0.0), to: c(color), vertical: true, rim_alpha: 0.0 }) })
+    v.col(key, ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v => v.rect("v", ui.Box { style: st, w: .Fill, h: fijo(alto) }) }
+}

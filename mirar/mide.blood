@@ -1,0 +1,312 @@
+namespace mirar
+
+/// Un cuadro achicado. `y` a tamaño `w`×`h`; `u` y `v` a la mitad.
+pub struct Cuadro { pub pts: i64, pub w: u64, pub h: u64, pub y: Vec<u8>, pub u: Vec<u8>, pub v: Vec<u8> }
+
+@derive(std.Json)
+pub struct Cambio { pub t: f64, pub cuadros: u64, pub tipo: str, pub escala: f64, pub parecido: f64, pub igual: f64 }
+
+@derive(std.Json)
+pub struct Plano { pub desde: f64, pub dura: f64, pub acerca: f64, pub movimiento: f64 }
+
+@derive(std.Json)
+pub struct Ritmo { pub cambios_por_minuto: f64, pub plano_medio: f64, pub plano_corto: f64, pub plano_largo: f64, pub primer_cambio: f64 }
+
+@derive(std.Json)
+pub struct Acabado { pub luz: f64, pub contraste: f64, pub color: f64 }
+
+@derive(std.Json)
+pub struct Tono { pub color: str, pub parte: f64 }
+
+pub fn redondo(x: f64) -> f64 { (x * 100.0 + 0.5).floor() / 100.0 }
+
+/// Promedia por bloques el plano `p` hasta dejarlo en `aw`×`ah`.
+pub fn achica(p: [u8], w: u64, h: u64, paso: u64, aw: u64, ah: u64) -> Vec<u8> {
+    let out = Vec.with_capacity_u8(aw * ah)
+    let salto = if w / aw >= 6 { 2u64 } else { 1u64 }
+    for y in 0..ah {
+        let (y0, y1) = (y * h / ah, std.num.max((y + 1) * h / ah, y * h / ah + 1))
+        for x in 0..aw {
+            let (x0, x1) = (x * w / aw, std.num.max((x + 1) * w / aw, x * w / aw + 1))
+            let suma = 0u64
+            let n = 0u64
+            let j = y0
+            while j < y1 {
+                let i = x0
+                while i < x1 { suma += p[j * paso + i].to_u64(); n += 1; i += salto }
+                j += salto
+            }
+            out.push((suma / n).to_u8())
+        }
+    }
+    out
+}
+
+/// Cuánto cambia la luz entre dos cuadros, de 0 a 1.
+fn cambia_luz(a: Cuadro, b: Cuadro) -> f64 {
+    let s = 0u64
+    for i in 0..a.y.len() { s += if a.y[i] > b.y[i] { (a.y[i] - b.y[i]).to_u64() } else { (b.y[i] - a.y[i]).to_u64() } }
+    s.to_f64() / (a.y.len().to_f64() * 255.0)
+}
+
+/// Reparto de colores en 512 cajones.
+fn reparto(c: Cuadro) -> Vec<u32> {
+    let out = Vec.filled<u32>(512, 0u32)
+    let (cw, ch) = (c.w / 2, c.h / 2)
+    for y in 0..ch { for x in 0..cw {
+        let k = y * cw + x
+        let i = (c.y[y * 2 * c.w + x * 2] >> 5u8).to_u64() << 6 | (c.u[k] >> 5u8).to_u64() << 3 | (c.v[k] >> 5u8).to_u64()
+        out[i] += 1u32
+    } }
+    out
+}
+
+/// Qué parte del cuadro no cambió, de 0 a 1. Si es más de la mitad, el fondo sigue siendo el mismo.
+fn queda(a: Cuadro, b: Cuadro) -> f64 {
+    let n = 0u64
+    for i in 0..a.y.len() { let d = if a.y[i] > b.y[i] { a.y[i] - b.y[i] } else { b.y[i] - a.y[i] }; if d <= 8u8 { n += 1 } }
+    n.to_f64() / a.y.len().to_f64()
+}
+
+fn cambia_reparto(a: Vec<u32>, b: Vec<u32>) -> f64 {
+    let (s, n) = (0u64, 0u64)
+    for i in 0..a.len() { n += a[i].to_u64(); s += if a[i] > b[i] { (a[i] - b[i]).to_u64() } else { (b[i] - a[i]).to_u64() } }
+    s.to_f64() / (2.0 * n.to_f64())
+}
+
+fn mediana(v: Vec<f64>, desde: u64, hasta: u64) -> f64 {
+    let t: Vec<f64> = []
+    for i in desde..hasta { t.push(v[i]) }
+    std.slice.sort_f64(mut t)
+    t[t.len() / 2]
+}
+
+/// Qué tanto se parecen dos cuadros si `b` es `a` ampliado `s` veces y corrido (`dx`, `dy`).
+fn parecido(a: Cuadro, b: Cuadro, s: f64, dx: f64, dy: f64, paso: u64) -> f64 {
+    let (cx, cy) = (a.w.to_f64() / 2.0, a.h.to_f64() / 2.0)
+    let (n, sa, sb, saa, sbb, sab) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64)
+    let y = paso / 2
+    while y < a.h {
+        let fy = cy + (y.to_f64() - cy + dy) / s
+        let x = paso / 2
+        while x < a.w {
+            let fx = cx + (x.to_f64() - cx + dx) / s
+            if fx >= 0.0 && fy >= 0.0 && fx < a.w.to_f64() && fy < a.h.to_f64() {
+                let p = a.y[fy.to_u64() * a.w + fx.to_u64()].to_f64()
+                let q = b.y[y * a.w + x].to_f64()
+                n += 1.0; sa += p; sb += q; saa += p * p; sbb += q * q; sab += p * q
+            }
+            x += paso
+        }
+        y += paso
+    }
+    if n < 100.0 { return 0.0 }
+    let (va, vb) = (saa - sa * sa / n, sbb - sb * sb / n)
+    if va < n || vb < n { return 0.0 }
+    (sab - sa * sb / n) / (va * vb).sqrt()
+}
+
+/// La ampliación que mejor explica el paso de `a` a `b`: (parecido, escala).
+fn encuadre(a: Cuadro, b: Cuadro) -> (f64, f64) {
+    let (mejor, ms, mx, my) = (-1.0f64, 1.0f64, 0.0f64, 0.0f64)
+    for k in 0..23u64 {
+        let s = (0.04 * (k.to_f64() - 11.0)).exp()
+        for j in 0..7u64 { for i in 0..7u64 {
+            let (dx, dy) = ((i.to_f64() - 3.0) * 4.0, (j.to_f64() - 3.0) * 4.0)
+            let c = parecido(a, b, s, dx, dy, 4)
+            if c > mejor { mejor = c; ms = s; mx = dx; my = dy }
+        } }
+    }
+    let (s0, x0, y0) = (ms, mx, my)
+    mejor = -1.0
+    for k in 0..9u64 {
+        let s = s0 * (1.0 + 0.01 * (k.to_f64() - 4.0))
+        for j in 0..7u64 { for i in 0..7u64 {
+            let (dx, dy) = (x0 + i.to_f64() - 3.0, y0 + j.to_f64() - 3.0)
+            let c = parecido(a, b, s, dx, dy, 2)
+            if c > mejor { mejor = c; ms = s }
+        } }
+    }
+    (mejor, ms)
+}
+
+/// Los cambios de plano. `c` viene en el orden en que se ve.
+/// Un cambio es un salto que sobresale de lo que se movía alrededor; si dura tres cuadros o más, es una transición.
+pub fn cambios(c: Vec<Cuadro>, fps: f64) -> (Vec<Cambio>, Vec<f64>) {
+    let n = c.len()
+    let luz: Vec<f64> = [0.0]
+    let rep: Vec<f64> = [0.0]
+    let antes = reparto(c[0])
+    for i in 1..n {
+        let r = reparto(c[i])
+        luz.push(cambia_luz(c[i - 1], c[i]))
+        rep.push(cambia_reparto(antes, r))
+        antes = move r
+    }
+    let s: Vec<f64> = []
+    for i in 0..n { s.push(luz[i] * 2.0 + rep[i]) }
+    let ala = std.num.max((fps * 0.4 + 0.5).to_u64(), 5)
+    let base: Vec<f64> = []
+    for i in 0..n { base.push(mediana(s, if i > ala { i - ala } else { 0 }, std.num.min(i + ala + 1, n))) }
+
+    let hallados: Vec<(u64, u64, u64)> = []
+    for t in 1..n {
+        if s[t] < 0.06 { continue }
+        let fuerte = s[t] >= 0.5 && rep[t] >= 0.25
+        let sobresale = s[t] > 3.5 * base[t] + 0.03 && luz[t] > 0.02
+        if !fuerte && !sobresale { continue }
+        let tope = true
+        for j in (if t > 2 { t - 2 } else { 1 })..std.num.min(t + 3, n) { if s[j] > s[t] { tope = false } }
+        if !tope { continue }
+        let lim = std.f64.max(0.5 * s[t], 3.0 * base[t] + 0.02)
+        let (a, b) = (t, t)
+        while a > 1 && s[a - 1] > lim { a -= 1 }
+        while b + 1 < n && s[b + 1] > lim { b += 1 }
+        let u = hallados.len()
+        if u > 0 && a <= hallados[u - 1].2 + 1 {
+            let (vt, va, vb) = hallados[u - 1]
+            hallados[u - 1] = (if s[t] > s[vt] { t } else { vt }, va, std.num.max(vb, b))
+        } else { hallados.push((t, a, b)) }
+    }
+    let out: Vec<Cambio> = []
+    for (t, a, b) in hallados {
+        let largo = b - a + 1
+        let (qa, qb) = (a - 1, std.num.min(b + 1, n - 1))
+        let (cc, esc) = encuadre(c[qa], c[qb])
+        let igual = queda(c[qa], c[qb])
+        let mismo = cc >= 0.78
+        let tipo = if mismo { if esc.ln().abs() >= 0.058 { "acercamiento" } else { "misma toma" } } else if largo >= 3 { "transición" } else if igual >= 0.5 { "mismo fondo" } else { "corte" }
+        out.push(Cambio { t: redondo(c[t].pts.to_f64() / 1000000.0), cuadros: largo, tipo, escala: if mismo { redondo(esc) } else { 1.0 }, parecido: redondo(cc), igual: redondo(igual) })
+    }
+    (out, luz)
+}
+
+pub fn planos(c: Vec<Cuadro>, luz: Vec<f64>, cam: Vec<Cambio>, fin: f64) -> Vec<Plano> {
+    let out: Vec<Plano> = []
+    for k in 0..cam.len() + 1 {
+        let desde = if k == 0 { 0.0 } else { cam[k - 1].t }
+        let hasta = if k == cam.len() { fin } else { cam[k].t }
+        let (a, b, suma) = (c.len(), 0u64, 0.0f64)
+        for i in 0..c.len() {
+            let t = c[i].pts.to_f64() / 1000000.0
+            // Se dejan fuera los bordes: ahí todavía se está cambiando de plano.
+            if t >= desde + 0.1 && t <= hasta - 0.1 { if a == c.len() { a = i }; b = i; suma += luz[i] }
+        }
+        let acerca: f64 = 0.0
+        if a < b && hasta - desde >= 0.8 { let (cc, esc) = encuadre(c[a], c[b]); if cc >= 0.7 { acerca = redondo((esc - 1.0) * 100.0) } }
+        out.push(Plano { desde, dura: redondo(hasta - desde), acerca, movimiento: if a < b { redondo(suma * 1000.0 / (b - a).to_f64()) } else { 0.0 } })
+    }
+    out
+}
+
+pub fn ritmo(p: Vec<Plano>, fin: f64) -> Ritmo {
+    let d: Vec<f64> = []
+    for x in p { d.push(x.dura) }
+    std.slice.sort_f64(mut d)
+    Ritmo {
+        cambios_por_minuto: redondo((p.len() - 1).to_f64() * 60.0 / fin), plano_medio: d[d.len() / 2]
+        plano_corto: d[0], plano_largo: d[d.len() - 1], primer_cambio: if p.len() > 1 { p[0].dura } else { 0.0 }
+    }
+}
+
+/// El color de un punto, en rojo, verde y azul.
+pub fn rgb(y: u8, u: u8, v: u8, lleno: bool) -> (u8, u8, u8) {
+    let l = if lleno { y.to_f64() } else { (y.to_f64() - 16.0) * 1.1644 }
+    let k = if lleno { 1.0 } else { 1.1384 }
+    let (cb, cr) = ((u.to_f64() - 128.0) * k, (v.to_f64() - 128.0) * k)
+    (byte(l + 1.5748 * cr), byte(l - 0.1873 * cb - 0.4681 * cr), byte(l + 1.8556 * cb))
+}
+
+fn byte(x: f64) -> u8 { std.f64.min(std.f64.max(x + 0.5, 0.0), 255.0).to_u8() }
+
+// ponytail: se deduce de los valores; leerlo de la cabecera si algún video sale con el negro lavado.
+pub fn es_lleno(c: Vec<Cuadro>) -> bool {
+    for q in c { for p in q.y { if p < 12u8 || p > 240u8 { return true } } }
+    false
+}
+
+/// Luz, contraste y viveza del conjunto, y los colores que más ocupan.
+pub fn acabado(c: Vec<Cuadro>, lleno: bool) -> (Acabado, Vec<Tono>) {
+    let cuenta = Vec.filled<u64>(512, 0u64)
+    let suma = Vec.filled<u64>(1536, 0u64)
+    let luces = Vec.filled<u64>(256, 0u64)
+    let (n, viveza) = (0u64, 0.0f64)
+    let salto = std.num.max(c.len() / 200, 1)
+    let i = 0u64
+    while i < c.len() {
+        let q = c[i]
+        let (cw, ch) = (q.w / 2, q.h / 2)
+        for y in 0..ch { for x in 0..cw {
+            let k = y * cw + x
+            let (r, g, b) = rgb(q.y[y * 2 * q.w + x * 2], q.u[k], q.v[k], lleno)
+            let j = (r >> 5u8).to_u64() << 6 | (g >> 5u8).to_u64() << 3 | (b >> 5u8).to_u64()
+            cuenta[j] += 1; suma[j * 3] += r.to_u64(); suma[j * 3 + 1] += g.to_u64(); suma[j * 3 + 2] += b.to_u64()
+            luces[((r.to_u64() * 54 + g.to_u64() * 183 + b.to_u64() * 19) >> 8)] += 1
+            viveza += (std.num.max(r, std.num.max(g, b)) - std.num.min(r, std.num.min(g, b))).to_f64() / 255.0
+            n += 1
+        } }
+        i += salto
+    }
+    let (acum, p5, p50, p95) = (0u64, 0u64, 0u64, 0u64)
+    for k in 0..256u64 { acum += luces[k]; if acum * 20 < n { p5 = k }; if acum * 2 < n { p50 = k }; if acum * 20 < n * 19 { p95 = k } }
+    let orden: Vec<(u64, u64)> = []
+    for k in 0..512u64 { if cuenta[k] > 0 { orden.push((cuenta[k], k)) } }
+    orden.sort_by { x, y => y.0.cmp(x.0) }
+    let elegidos: Vec<(u64, u64, u64, u64)> = []
+    for (m, k) in orden {
+        let (r, g, b) = (suma[k * 3] / m, suma[k * 3 + 1] / m, suma[k * 3 + 2] / m)
+        let junto = false
+        // Los cajones vecinos son el mismo color partido en dos: se suman al más grande.
+        for e in 0..elegidos.len() {
+            let (em, er, eg, eb) = elegidos[e]
+            if lejos(r, er) + lejos(g, eg) + lejos(b, eb) < 72 { elegidos[e] = (em + m, er, eg, eb); junto = true; break }
+        }
+        if !junto && elegidos.len() < 6 { elegidos.push((m, r, g, b)) }
+    }
+    elegidos.sort_by { x, y => y.0.cmp(x.0) }
+    let tonos: Vec<Tono> = []
+    for (m, r, g, b) in elegidos { tonos.push(Tono { color: "#${hexa(r)}${hexa(g)}${hexa(b)}", parte: redondo(m.to_f64() * 100.0 / n.to_f64()) }) }
+    (Acabado { luz: redondo(p50.to_f64() / 255.0), contraste: redondo((p95 - p5).to_f64() / 255.0), color: redondo(viveza / n.to_f64()) }, tonos)
+}
+
+fn lejos(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
+fn hexa(x: u64) -> str { let d = "0123456789abcdef"; "${d[x / 16..x / 16 + 1]}${d[x % 16..x % 16 + 1]}" }
+
+/// Los cuadros más cercanos a `ts`, en filas de seis, de izquierda a derecha.
+pub fn hoja(v: Vec<Cuadro>, ts: Vec<f64>, lleno: bool) -> image.Image {
+    let (w, h) = (v[0].w, v[0].h)
+    let cols = std.num.min(ts.len(), 6)
+    let filas = (ts.len() + cols - 1) / cols
+    let (tw, th) = (cols * (w + 6), filas * (h + 6))
+    let px = Vec.filled<u8>(tw * th * 4, 255u8)
+    for k in 0..ts.len() {
+        let (cual, dist) = (0u64, 1000000000.0f64)
+        for i in 0..v.len() { let d = (v[i].pts.to_f64() / 1000000.0 - ts[k]).abs(); if d < dist { dist = d; cual = i } }
+        let q = v[cual]
+        let (ox, oy) = (k % cols * (w + 6), k / cols * (h + 6))
+        for y in 0..h { for x in 0..w {
+            let m = std.num.min(y / 2, h / 2 - 1) * (w / 2) + std.num.min(x / 2, w / 2 - 1)
+            let (r, g, b) = rgb(q.y[y * w + x], q.u[m], q.v[m], lleno)
+            let o = ((oy + y) * tw + ox + x) * 4
+            px[o] = r; px[o + 1] = g; px[o + 2] = b
+        } }
+    }
+    image.Image { w: tw.to_u32(), h: th.to_u32(), pixels: px }
+}
+
+/// Un cuadro liso con una caja: lo mínimo para fingir un video.
+fn liso(k: u64, fondo: u8, caja: u8, x0: u64, y0: u64, ancho: u64, alto: u64) -> Cuadro {
+    let y = Vec.filled<u8>(72 * 128, fondo)
+    for j in y0..y0 + alto { for i in x0..x0 + ancho { y[j * 72 + i] = caja } }
+    Cuadro { pts: k.to_i64() * 33333i64, w: 72, h: 128, y, u: Vec.filled<u8>(36 * 64, 128u8), v: Vec.filled<u8>(36 * 64, 128u8) }
+}
+test "distingue un corte de algo nuevo sobre el mismo fondo, y una toma quieta no cuenta" {
+    let c: Vec<Cuadro> = []
+    for k in 0..30u64 { c.push(liso(k, 30u8, 235u8, 6, 10, 40, 30)) }
+    for k in 30..60u64 { c.push(liso(k, 30u8, 235u8, 40, 80, 20, 40)) }
+    for k in 60..90u64 { c.push(liso(k, 200u8, 20u8, 10, 40, 50, 20)) }
+    let (cam, _) = cambios(c, 30.0)
+    assert cam.len() == 2
+    assert cam[0].t == 1.0 && cam[0].tipo == "mismo fondo"
+    assert cam[1].t == 2.0 && cam[1].tipo == "corte"
+}

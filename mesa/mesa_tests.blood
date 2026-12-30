@@ -1,0 +1,207 @@
+namespace mesa
+
+fn plan(texto: str) -> corte.Plan { corte.Plan { estilo: "cobalto", escenas: [corte.Escena { pieza: "golpe", dura: 1.8, texto: "$texto" }] } }
+fn con(n: u64) -> Mesa {
+    let m = Mesa.nueva()
+    for i in 0..n { let _ = m.atiende(Pedido { orden: "encarga", nombre: "Video $i" }, 1) }
+    m
+}
+fn escribe(id: u64, quien: str, version: u64, texto: str) -> Pedido {
+    Pedido { orden: "escribe", quien: "$quien", id, version, plan: .Some(plan(texto)), oficio: "guion", que: "Escribió" }
+}
+
+test "un video va de la fila al MP4 y lo revisa otro" {
+    let m = con(1)
+    let a = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    assert a.bien && a.editor == "Nilo" && a.estado == "editando"
+    assert !m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 11).bien
+    assert m.atiende(escribe(0, "s1", 0, "Hola"), 12).bien
+    assert m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 13).bien
+    // Mientras haya otro agente activo, no se revisa a sí mismo.
+    let b = m.atiende(Pedido { orden: "toma", quien: "s2" }, 14)
+    assert b.bien && b.editor == "Vera" && b.estado == "revisando"
+    assert m.atiende(Pedido { orden: "entrega", quien: "s2", id: 0 }, 15).bien
+    assert m.estado(0) == "espera el visto bueno"
+    assert m.atiende(Pedido { orden: "aprueba", id: 0 }, 16).bien
+    assert m.atiende(Pedido { orden: "hace" }, 17).bien
+    assert m.atiende(Pedido { orden: "late", id: 0, n: 40 }, 18).bien && m.videos[0].hecho == 40
+    assert m.atiende(Pedido { orden: "hecho", id: 0, n: 1, que: "a.mp4" }, 19).bien
+    assert m.estado(0) == "listo" && m.videos[0].salida == "a.mp4"
+}
+
+test "dos sesiones nunca quedan con el mismo video y la misma sesión retoma el suyo" {
+    let m = con(2)
+    let a = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let b = m.atiende(Pedido { orden: "toma", quien: "s2" }, 10)
+    let c = m.atiende(Pedido { orden: "toma", quien: "s1" }, 11)
+    let d = m.atiende(Pedido { orden: "toma", quien: "s3" }, 11)
+    let (.Some(x), .Some(y), .Some(z)) = (a.video, b.video, c.video) else { assert false; return }
+    assert x.id == 0 && y.id == 1 && z.id == 0 && !d.bien
+}
+
+test "no se pisa lo que otro cambió mientras tanto" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    assert m.atiende(escribe(0, "s1", 0, "Uno"), 11).bien
+    // La persona corrige desde el panel; el agente seguía mirando la versión 1.
+    assert m.atiende(escribe(0, "", 1, "Corregido"), 12).bien
+    let r = m.atiende(escribe(0, "s1", 1, "Pisa"), 13)
+    assert !r.bien && r.dice.contains("versión 2")
+    assert m.videos[0].plan.escenas[0].texto == "Corregido"
+    assert m.atiende(escribe(0, "s1", 2, "Sigue"), 14).bien
+}
+
+test "quien se queda callado pierde el video y no puede escribir más" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let _ = m.atiende(escribe(0, "s1", 0, "A medias"), 20)
+    let tarde = 20 + cola.PACIENCIA_MS + 1
+    let b = m.atiende(Pedido { orden: "toma", quien: "s2" }, tarde)
+    let .Some(x) = b.video else { assert false; return }
+    assert x.id == 0 && x.plan.escenas[0].texto == "A medias"
+    assert !m.atiende(escribe(0, "s1", 1, "Zombi"), tarde + 1).bien
+    assert !m.atiende(Pedido { orden: "avisa", quien: "s1", id: 0, que: "sigo" }, tarde + 1).bien
+}
+
+test "mirar el video también es trabajar: quien pide fotos no lo pierde, y que otro lo mire no lo sostiene" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let casi = 10 + cola.PACIENCIA_MS - 1
+    assert m.atiende(Pedido { orden: "abre", quien: "s1", id: 0 }, casi).bien
+    assert m.atiende(Pedido { orden: "toma", quien: "s2" }, casi + 2).video is .None
+    assert m.atiende(escribe(0, "s1", 0, "Sigo aquí"), casi + 3).bien
+    // Otro que lo abre, o el panel, no cuenta por su dueño.
+    let tarde = casi + 3 + cola.PACIENCIA_MS
+    assert m.atiende(Pedido { orden: "abre", quien: "s2", id: 0 }, tarde).bien
+    assert m.atiende(Pedido { orden: "abre", id: 0 }, tarde).bien
+    assert m.atiende(Pedido { orden: "toma", quien: "s2" }, tarde + 1).video is .Some(_)
+}
+
+test "un agente solo termina sus videos sin esperar a nadie" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "viejo" }, 10)
+    let t = 10 + cola.PACIENCIA_MS * 2
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, t)
+    assert m.atiende(escribe(0, "s1", 0, "Hola"), t + 1).bien
+    assert m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, t + 2).bien
+    assert m.atiende(Pedido { orden: "toma", quien: "s1" }, t + 3).estado == "revisando"
+    assert m.editores.len() == 1
+}
+
+test "con faltas no se entrega ni se aprueba" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let p = escribe(0, "s1", 0, "Hola")
+    p.avisos = [Aviso { falta: true, escena: 1, que: "no se alcanza a leer" }]
+    assert m.atiende(p, 11).bien
+    let r = m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 12)
+    assert !r.bien && r.dice.contains("no se alcanza a leer")
+}
+
+test "las herramientas cuentan qué hace cada quien sin tragarse lo que pidió la persona" {
+    let m = Mesa.nueva()
+    assert m.atiende(Pedido { orden: "encarga", nombre: "Uno" }, 1).bien
+    assert m.atiende(Pedido { orden: "encarga", nombre: "Dos" }, 1).bien
+    assert m.atiende(Pedido { orden: "toma", quien: "s1" }, 2).bien
+    assert m.videos[0].va == "Abriendo el encargo"
+    assert m.atiende(Pedido { orden: "corrige", id: 0, que: "Más corto" }, 3).bien
+    assert m.atiende(Pedido { orden: "mira", quien: "s1", que: "Mirando la escena 2", escena: 2, oficio: "color" }, 4).bien
+    assert m.videos[0].va == "Mirando la escena 2" && m.videos[0].escena == 2 && m.videos[0].oficio == "color"
+    assert m.videos[0].atender.len() == 1
+    // Sin oficio se queda el que tenía, y nadie cuenta nada en un video que no tiene.
+    assert m.atiende(Pedido { orden: "mira", quien: "s1", que: "Mirando todo el video" }, 5).bien
+    assert m.videos[0].oficio == "color"
+    assert m.atiende(Pedido { orden: "mira", quien: "s1", id: 1, que: "Otra cosa" }, 6).bien
+    assert m.atiende(Pedido { orden: "mira", quien: "nadie", que: "Otra cosa" }, 6).bien
+    assert m.videos[0].va == "Mirando todo el video" && m.videos[1].va == ""
+}
+test "tocar un video mientras se hace el MP4 lo devuelve a esperar el visto bueno" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let _ = m.atiende(escribe(0, "s1", 0, "Hola"), 11)
+    let _ = m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 12)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 13)
+    let _ = m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 14)
+    let _ = m.atiende(Pedido { orden: "aprueba", id: 0 }, 15)
+    let _ = m.atiende(Pedido { orden: "hace" }, 16)
+    assert m.atiende(escribe(0, "", 1, "Otra cosa"), 17).bien
+    assert !m.atiende(Pedido { orden: "late", id: 0, n: 50 }, 18).bien
+    assert m.estado(0) == "espera el visto bueno"
+}
+
+test "retirar no corre los números de los demás" {
+    let m = con(3)
+    assert m.atiende(escribe(1, "", 0, "Lo que dijo la persona"), 2).bien
+    // Un agente no borra sin decir quién lo pidió.
+    assert !m.atiende(Pedido { orden: "retira", id: 1, quien: "s1" }, 2).bien
+    assert m.atiende(Pedido { orden: "retira", id: 1 }, 2).bien
+    // Y no queda nada de lo que había.
+    assert !std.json.encode(m).contains("Lo que dijo la persona") && !std.json.encode(m).contains("Video 1")
+    assert !m.atiende(Pedido { orden: "abre", id: 1 }, 3).bien
+    let r = m.atiende(Pedido { orden: "abre", id: 2 }, 3)
+    let .Some(x) = r.video else { assert false; return }
+    assert x.nombre == "Video 2"
+}
+
+test "la mesa va y vuelve en JSON sin perder nada" {
+    let m = con(2)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let _ = m.atiende(escribe(0, "s1", 0, "Con «comillas» y \"dobles\""), 11)
+    let texto = std.json.encode(m)
+    let otra = std.json.decode<Mesa>(texto)?
+    assert std.json.encode(otra) == texto
+    assert otra.estado(0) == "editando" && otra.videos[0].plan.escenas[0].texto.contains("comillas")
+}
+
+test "lo que pide la persona le llega a quien tenga el video y no se entrega sin leerlo" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let _ = m.atiende(escribe(0, "s1", 0, "Hola"), 11)
+    assert m.atiende(Pedido { orden: "corrige", id: 0, que: "Más corto" }, 12).bien
+    let no = m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 13)
+    assert !no.bien && no.dice.contains("Más corto")
+    // Ya lo leyó: ahora sí puede.
+    assert m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 14).bien
+}
+
+test "corregir uno terminado lo devuelve de primero a la fila" {
+    let m = con(3)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let _ = m.atiende(escribe(0, "s1", 0, "Hola"), 11)
+    let _ = m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 12)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 13)
+    let _ = m.atiende(Pedido { orden: "entrega", quien: "s1", id: 0 }, 14)
+    assert m.estado(0) == "espera el visto bueno"
+    assert m.atiende(Pedido { orden: "corrige", id: 0, que: "Otro final" }, 15).bien
+    let r = m.atiende(Pedido { orden: "toma", quien: "s1" }, 16)
+    let .Some(x) = r.video else { assert false; return }
+    assert x.id == 0 && x.atender.len() == 1 && x.atender[0] == "Otro final"
+}
+
+test "un choque de versiones trae el video como quedó" {
+    let m = con(1)
+    let _ = m.atiende(Pedido { orden: "toma", quien: "s1" }, 10)
+    let _ = m.atiende(escribe(0, "s1", 0, "Uno"), 11)
+    let r = m.atiende(escribe(0, "", 0, "Tarde"), 12)
+    let .Some(x) = r.video else { assert false; return }
+    assert !r.bien && r.choque && x.version == 1 && x.plan.escenas[0].texto == "Uno"
+}
+
+test "si no hay nada nuevo, ver no manda la mesa otra vez" {
+    let m = con(1)
+    let r = m.atiende(Pedido { orden: "ver" }, 5)
+    let .Some(x) = r.mesa else { assert false; return }
+    assert x.ahora == 5
+    assert m.atiende(Pedido { orden: "ver", version: x.rev }, 6).mesa is .None
+    let _ = m.atiende(Pedido { orden: "encarga", nombre: "Otro" }, 7)
+    assert m.atiende(Pedido { orden: "ver", version: x.rev }, 8).mesa is .Some(_)
+}
+
+test "un texto enorme no entra a la mesa" {
+    let m = con(1)
+    let largo = "a"
+    while largo.len() < 5000 { largo = "$largo$largo" }
+    assert !m.atiende(Pedido { orden: "encarga", nombre: "$largo" }, 2).bien
+    assert !m.atiende(Pedido { orden: "corrige", id: 0, que: "$largo" }, 2).bien
+    assert m.videos.len() == 1
+}

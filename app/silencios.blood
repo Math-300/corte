@@ -1,0 +1,258 @@
+/// Qué se quita de una grabación hablada (silencios largos, muletillas sueltas y tomas repetidas) y qué tramos quedan.
+/// Se trabaja con la hora de cada palabra, en milisegundos, y los tramos salen en cuadros enteros. Ante la duda, se queda.
+// ponytail: solo se ven los silencios que la transcripción deja entre palabras. Algunas estiran una palabra sobre la pausa;
+// para verlos habría que medir el sonido.
+namespace corte
+
+/// Un silencio de más de esto se quita.
+priv const SILENCIO_LARGO: u64 = 450
+/// El aire que queda antes de la primera palabra de un tramo y después de la última: más tras un punto.
+priv const AIRE_ANTES: u64 = 120
+priv const AIRE_PUNTO: u64 = 220
+priv const AIRE: u64 = 150
+/// El hueco que cuenta como pausa junto a una muletilla, y el que abre una frase sin puntuación.
+priv const PAUSA_MULETILLA: u64 = 150
+priv const PAUSA_FRASE: u64 = 300
+/// Dos tomas de una frase no se buscan más lejos que esto.
+priv const ENTRE_TOMAS: u64 = 15000
+/// Un solape de un cuadro entre dos palabras no se nota.
+priv const ROCE: u64 = 33
+
+/// Los cuadros del archivo que van de `de` hasta antes de `a`.
+@derive(Copy)
+pub struct Tramo { pub de: u64, pub a: u64 }
+
+/// El milisegundo en que empieza el cuadro `k`, redondeado como lo hace `Plan.reparte`.
+pub fn ms_de(k: u64) -> u64 { (k * 1000 + CUADROS / 2) / CUADROS }
+/// El último cuadro que empieza en `ms` o antes.
+pub fn cuadro_antes(ms: u64) -> u64 {
+    let k = (ms * CUADROS + 999) / 1000
+    while k > 0 && ms_de(k) > ms { k -= 1 }
+    k
+}
+/// El primer cuadro que empieza en `ms` o después.
+pub fn cuadro_despues(ms: u64) -> u64 {
+    let k = cuadro_antes(ms)
+    if ms_de(k) < ms { k + 1 } else { k }
+}
+
+/// Una palabra para comparar: sin signos, sin tildes y en minúsculas. La eñe se queda.
+pub fn plana(t: str) -> str {
+    let out = ""
+    for ch in std.text.lower(pelada(t)).chars() {
+        let q: u32 = ch
+        let s: u32 = if q == 0xE1 { 0x61 } else if q == 0xE9 { 0x65 } else if q == 0xED { 0x69 } else if q == 0xF3 { 0x6F } else if q == 0xFA || q == 0xFC { 0x75 } else { q }
+        std.text.push_scalar(mut out, s)
+    }
+    out
+}
+/// La frase quedó en el aire: «…», «...» o un guion.
+priv fn en_el_aire(t: str) -> bool { t.ends_with("…") || t.ends_with("...") || t.ends_with("-") || t.ends_with("—") }
+pub fn cierra(t: str) -> bool { !en_el_aire(t) && (t.ends_with(".") || t.ends_with("?") || t.ends_with("!")) }
+pub fn respira(t: str) -> bool { t.ends_with(",") || t.ends_with(";") || t.ends_with(":") }
+priv fn puntua(t: str) -> bool { cierra(t) || respira(t) || en_el_aire(t) }
+
+/// Cuántas palabras ocupa la muletilla que empieza en `i` (0: no hay) y si también puede ser una palabra de verdad.
+priv fn muletilla(ds: Vec<Dicha>, i: u64) -> (u64, bool) {
+    // Un «¿eh?» pregunta algo.
+    if ds[i].t.ends_with("?") { return (0, false) }
+    let p = plana(ds[i].t)
+    for x in ["eh", "ehh", "ehhh", "em", "emm", "emmm", "ehm", "mm", "mmm", "mmmm", "hm", "hmm", "um", "uh"] { if p == x { return (1, false) } }
+    if p == "este" { return (1, true) }
+    if p == "o" && i + 1 < ds.len() && plana(ds[i + 1].t) == "sea" && !ds[i + 1].t.ends_with("?") { return (2, true) }
+    (0, false)
+}
+priv fn hueco(ds: Vec<Dicha>, k: u64) -> bool { k == 0 || k == ds.len() || ds[k].de >= ds[k - 1].a + PAUSA_MULETILLA }
+/// Marca las muletillas con pausa a los dos lados. Un «eh» puede apoyarse en la puntuación; «este» y «o sea» piden silencio de verdad.
+priv fn muletillas(ds: Vec<Dicha>, mut fuera: Vec<str>) {
+    let i: u64 = 0
+    while i < ds.len() {
+        let (j, dudosa) = (i, false)
+        while j < ds.len() {
+            let (u, d) = muletilla(ds, j)
+            if u == 0 { break }
+            j += u
+            dudosa = dudosa || d
+        }
+        if j == i { i += 1; continue }
+        let antes = hueco(ds, i) || (!dudosa && puntua(ds[i - 1].t))
+        let despues = hueco(ds, j) || (!dudosa && puntua(ds[j - 1].t))
+        if antes && despues { for k in i..j { fuera[k] = "muletilla" } }
+        i = j
+    }
+}
+
+/// Marca las tomas que se volvieron a empezar: se repiten 3 palabras o más y la primera quedó corta o partida. Gana la última.
+priv fn repetidas(ds: Vec<Dicha>, mut fuera: Vec<str>) {
+    let v: Vec<u64> = []
+    let p: Vec<str> = []
+    for i in 0..ds.len() { if fuera[i].len() == 0 { v.push(i); p.push(plana(ds[i].t)) } }
+    let k: u64 = 0
+    while k < v.len() {
+        let sigue = k + 1
+        let j = k + 3
+        while j < v.len() && ds[v[j]].de <= ds[v[k]].de + ENTRE_TOMAS {
+            if otra_toma(ds, v, p, k, j) {
+                for q in k..j { fuera[v[q]] = "toma repetida" }
+                sigue = j
+                break
+            }
+            j += 1
+        }
+        k = sigue
+    }
+}
+/// ¿Empieza una frase en la palabra `x` de `v`? Tras un signo, una pausa o algo ya quitado.
+priv fn abre_frase(ds: Vec<Dicha>, v: Vec<u64>, x: u64) -> bool { x == 0 || puntua(ds[v[x - 1]].t) || ds[v[x]].de >= ds[v[x - 1]].a + PAUSA_FRASE || v[x] != v[x - 1] + 1 }
+/// ¿Empieza en `j` otra toma de lo que empezó en `k`? `v` son las palabras que quedan y `p` esas mismas, listas para comparar.
+priv fn otra_toma(ds: Vec<Dicha>, v: Vec<u64>, p: Vec<str>, k: u64, j: u64) -> bool {
+    let largo = j - k
+    let m: u64 = 0
+    while m < largo && j + m < v.len() && p[k + m] == p[j + m] { m += 1 }
+    if m < 3 || (p[k] == p[k + 1] && p[k] == p[k + 2]) { return false }
+    // La primera toma es solo la repetición y, si acaso, la palabra que se trabó: eso vale en cualquier punto. Con algo más
+    // dicho, las dos tienen que abrir frase, o caería «toma la taza, lava la taza».
+    let trabada = largo == m + 1 && j + m < v.len() && p[j - 1].len() >= 2 && p[j + m].starts_with(p[j - 1])
+    if !(largo == m || trabada) && !(abre_frase(ds, v, k) && abre_frase(ds, v, j)) { return false }
+    // Lo que dice la segunda toma hasta su punto.
+    let z = j
+    while z + 1 < v.len() && !cierra(ds[v[z]].t) { z += 1 }
+    let toda = z + 1 - j
+    let fin = ds[v[j - 1]].t
+    // Con punto o coma solo cuenta si no llegó a decir nada más: «No es lo que dices. No es lo que haces.» se queda,
+    // y «en mi casa hay un gato, en mi casa hay un perro» también.
+    if cierra(fin) || respira(fin) { return (largo == m || trabada) && toda > m }
+    largo < toda
+}
+
+/// Un tramo fuera no puede llevarse media palabra de las que se quedan: si se pisan, se queda.
+priv fn devuelve(ds: Vec<Dicha>, mut fuera: Vec<str>) {
+    let i: u64 = 0
+    while i < ds.len() {
+        if fuera[i].len() == 0 { i += 1; continue }
+        let j = i
+        while j < ds.len() && fuera[j].len() > 0 { j += 1 }
+        let izq = i == 0 || (ds[i - 1].a <= ds[i].de + ROCE && ds[i].de >= ds[i - 1].de + 2 * ROCE)
+        let der = j == ds.len() || (ds[j - 1].a <= ds[j].de + ROCE && ds[j].de >= ds[j - 1].de + 2 * ROCE)
+        if !izq || !der { for k in i..j { fuera[k] = "" } }
+        i = j
+    }
+}
+
+/// Por qué se quita cada palabra; vacío: se queda.
+pub fn descarta(ds: Vec<Dicha>) -> Vec<str> {
+    let fuera: Vec<str> = []
+    for _ in ds { fuera.push("") }
+    muletillas(ds, mut fuera)
+    repetidas(ds, mut fuera)
+    devuelve(ds, mut fuera)
+    fuera
+}
+
+/// Los tramos que se conservan de una grabación de `total` cuadros: las palabras que quedan, juntas mientras no haya entre
+/// ellas algo quitado ni un silencio largo, y con su aire. Ningún tramo entra en una palabra quitada.
+pub fn conservar(ds: Vec<Dicha>, fuera: Vec<str>, total: u64) -> Vec<Tramo> {
+    let out: Vec<Tramo> = []
+    let i: u64 = 0
+    while i < ds.len() {
+        if fuera[i].len() > 0 { i += 1; continue }
+        let j = i + 1
+        while j < ds.len() && fuera[j].len() == 0 && ds[j].de <= ds[j - 1].a + SILENCIO_LARGO { j += 1 }
+        let (primera, ultima) = (ds[i].de, ds[j - 1].a)
+        let desde = if primera > AIRE_ANTES { primera - AIRE_ANTES } else { 0 }
+        let desde = if i > 0 { std.num.max(desde, std.num.min(ds[i - 1].a, primera)) } else { desde }
+        let t = ds[j - 1].t
+        let hasta = ultima + (if cierra(t) || en_el_aire(t) { AIRE_PUNTO } else { AIRE })
+        let a = cuadro_despues(if j < ds.len() { std.num.min(hasta, ds[j].de) } else { hasta })
+        if j < ds.len() && ms_de(a) > ds[j].de { a = cuadro_antes(ds[j].de) }
+        out.push(Tramo { de: cuadro_antes(desde), a: std.num.min(a, total) })
+        i = j
+    }
+    out
+}
+
+priv fn dichas(v: [(str, u64, u64)]) -> Vec<Dicha> {
+    let out: Vec<Dicha> = []
+    for (t, de, a) in v { out.push(Dicha { t: "$t", de, a }) }
+    out
+}
+/// Una frase seguida: 300 ms por palabra desde `en`.
+priv fn seguidas(frase: str, en: u64, mut out: Vec<Dicha>) {
+    let ps = palabras_de(frase)
+    for i in 0..ps.len() { out.push(Dicha { t: "${ps[i]}", de: en + i * 300, a: en + i * 300 + 300 }) }
+}
+/// Lo que queda escrito tras descartar, con «/» donde se quitó algo.
+priv fn queda(ds: Vec<Dicha>) -> str {
+    let f = descarta(ds)
+    let out = ""
+    for i in 0..ds.len() {
+        let t = if f[i].len() == 0 { "${ds[i].t}" } else if i > 0 && f[i - 1].len() > 0 { "" } else { "/" }
+        if t.len() > 0 { out = if out.len() == 0 { t } else { "$out $t" } }
+    }
+    out
+}
+
+test "los cuadros y sus milisegundos van y vienen" {
+    assert ms_de(1) == 33 && ms_de(2) == 67 && ms_de(30) == 1000
+    assert cuadro_antes(33) == 1 && cuadro_antes(32) == 0 && cuadro_antes(66) == 1 && cuadro_antes(67) == 2
+    assert cuadro_despues(34) == 2 && cuadro_despues(67) == 2 && cuadro_despues(0) == 0
+    for k in 0..2000u64 { assert cuadro_antes(ms_de(k)) == k && cuadro_despues(ms_de(k)) == k }
+}
+test "el silencio largo se corta con aire, más tras un punto, y la pausa corta se queda" {
+    let ds = dichas([("Hola.", 1000, 1500), ("Sigo,", 1950, 2400), ("aquí", 4000, 4500)])
+    let t = conservar(ds, descarta(ds), 180)
+    // 450 ms no es un silencio largo; de 2,4 a 4 s sí.
+    assert t.len() == 2
+    assert t[0].de == cuadro_antes(880) && t[0].a == cuadro_despues(2550)
+    assert t[1].de == cuadro_antes(3880) && t[1].a == cuadro_despues(4650)
+    let punto = dichas([("Hola.", 1000, 1500), ("aquí", 4000, 4500)])
+    assert conservar(punto, descarta(punto), 180)[0].a == cuadro_despues(1720)
+    // El aire no pasa del final de la grabación ni baja de cero.
+    let orilla = dichas([("Ya.", 40, 990)])
+    let o = conservar(orilla, descarta(orilla), 30)
+    assert o.len() == 1 && o[0].de == 0 && o[0].a == 30
+}
+test "una muletilla se va solo si está entre pausas" {
+    assert queda(dichas([("Bueno,", 0, 300), ("eh,", 500, 800), ("vamos", 1000, 1300)])) == "Bueno, / vamos"
+    assert queda(dichas([("Bueno,", 0, 300), ("eh,", 300, 600), ("vamos", 600, 900)])) == "Bueno, / vamos"
+    // Sin pausa ni signos es parte de lo que se dice.
+    assert queda(dichas([("que", 0, 300), ("eh", 300, 600), ("vamos", 600, 900)])) == "que eh vamos"
+    assert queda(dichas([("este", 0, 300), ("mes", 300, 600)])) == "este mes"
+    assert queda(dichas([("Quiero", 0, 300), ("este,", 500, 800), ("no", 800, 900)])) == "Quiero este, no"
+    assert queda(dichas([("Quiero", 0, 300), ("este", 500, 800), ("ver", 1000, 1300)])) == "Quiero / ver"
+    assert queda(dichas([("Sí,", 0, 300), ("o", 300, 400), ("sea,", 400, 600), ("claro", 600, 900)])) == "Sí, o sea, claro"
+    assert queda(dichas([("Sí", 0, 300), ("o", 500, 600), ("sea", 600, 800), ("claro", 1000, 1300)])) == "Sí / claro"
+    assert queda(dichas([("Bien,", 0, 300), ("¿eh?", 500, 800)])) == "Bien, ¿eh?"
+    assert queda(dichas([("Eh,", 0, 300), ("este...", 500, 800), ("hola", 1000, 1300)])) == "/ hola"
+}
+test "de dos tomas se queda la última, aunque la primera quedara partida" {
+    let ds = []
+    seguidas("Para sembrar una mat", 0, mut ds)
+    seguidas("para sembrar una mata de tomate.", 2000, mut ds)
+    assert queda(ds) == "/ para sembrar una mata de tomate."
+    // Sin pausa entre las dos, y con la coma que suele poner la transcripción.
+    let pegada = []
+    seguidas("Y el agua se, y el agua se filtra por la tierra.", 0, mut pegada)
+    assert queda(pegada) == "/ y el agua se filtra por la tierra."
+    // Tres intentos.
+    let tres = []
+    seguidas("Hoy les voy.", 0, mut tres)
+    seguidas("Hoy les voy a", 1500, mut tres)
+    seguidas("hoy les voy a contar algo.", 3200, mut tres)
+    assert queda(tres) == "/ hoy les voy a contar algo."
+}
+test "repetir a propósito no es una toma repetida" {
+    for frase in ["No es lo que dices. No es lo que haces.", "Lo que toca al árbol y lo que toca al río.", "Mucha agua entra, mucha agua sale.", "no no no no no no", "En mi casa hay un gato, en mi casa hay un perro.", "Toma la taza de barro, lava la taza de barro con agua.", "y luego riega la planta del patio y poda la planta del patio otra vez."] {
+        let ds = []
+        seguidas(frase, 0, mut ds)
+        assert queda(ds) == frase
+    }
+    // Más de 15 s después ya no es volver a empezar.
+    let lejos = []
+    seguidas("Para sembrar una", 0, mut lejos)
+    seguidas("para sembrar una mata.", 16000, mut lejos)
+    assert queda(lejos) == "Para sembrar una para sembrar una mata."
+}
+test "lo quitado que se pisa con lo que queda no se toca" {
+    assert queda(dichas([("uno,", 0, 600), ("eh,", 300, 500), ("dos", 500, 900)])) == "uno, eh, dos"
+}

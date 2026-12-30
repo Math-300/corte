@@ -1,0 +1,348 @@
+/// La sala: todos los videos a la vez. A la izquierda la fila, al centro solo quien está trabajando, y abajo lo que espera su visto bueno y lo listo.
+namespace panel
+
+const AIRE: f32 = 12.0
+const BAJOS: f32 = 66.0
+
+fn sala(s: Panel, mut v: ui.View<Msg>) {
+    let lado = if s.ancho < 1300.0 { 262.0 } else { 304.0 }
+    let w = s.ancho - lado - AIRE * 3.0
+    let alto = s.alto - BARRA - AIRE
+    let ocupados: Vec<u64> = []
+    let libres: Vec<u64> = []
+    for ed in 0..s.editores.len() { if s.fila.de(ed).is_some() { ocupados.push(ed) } else { libres.push(ed) } }
+    let quietos = ocupados.len() == 0
+    // Sin nadie trabajando manda lo que espera una decisión suya.
+    let repisa_h = if quietos { std.num.clamp(alto * 0.44, 220.0, 350.0) } else if s.alto < 800.0 { 150.0 } else { 196.0 }
+    let h = alto - repisa_h - BAJOS - AIRE * 2.0
+    v.row("sala", ui.Box { w: .Fill, h: .Fill, gap: AIRE, pad: ui.Insets { left: AIRE, top: 0.0, right: AIRE, bottom: AIRE } }) { mut v =>
+        fila(s, mut v, lado)
+        v.col("taller", ui.Box { w: .Fill, h: .Fill, gap: AIRE }) { mut v =>
+            if quietos { reposo(s, mut v, w, h) } else { puestos(s, mut v, ocupados, w, h) }
+            v.row("bajos", ui.Box { w: .Fill, h: fijo(BAJOS), gap: AIRE }) { mut v =>
+                let hay = !quietos && libres.len() > 0
+                let mw = if hay { (w - AIRE) * 0.6 } else { w }
+                if hay { descanso(s, mut v, libres, w - AIRE - mw) }
+                maquina(s, mut v, mw)
+            }
+            repisa(s, mut v, w, repisa_h)
+        }
+    }
+}
+
+/// Lo que falta por empezar, en orden.
+fn fila(s: Panel, mut v: ui.View<Msg>, lado: f32) {
+    let st = placa(mut v, 14.0)
+    let w = lado - 28.0
+    v.col("fila", ui.Box { style: st, w: fijo(lado), h: .Fill, gap: 10.0, pad: ui.Insets.all(14.0) }) { mut v =>
+        v.row("cab", ui.Box { w: .Fill, h: fijo(26.0), align: .Center, gap: 10.0 }) { mut v =>
+            dice(s, mut v, "t", "En fila", grande())
+            cuenta(s, mut v, "n", s.fila.cuantos(.EnFila), TINTA)
+        }
+        campo(mut v, "nuevo", "¿Qué video hacemos?", s.nuevo, |move x: ui.FieldChange| -> Msg { Msg.Nuevo { c: move x } })
+        boton(s, mut v, "encola", "Poner en fila", if s.nuevo.value != "" { .Accion } else { .Normal }, .Encola, w, .Mas)
+        v.stack("caja", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.scroll("lista", ui.Box { w: .Fill, h: .Fill, gap: 6.0 }) { mut v =>
+                let k: u64 = 0
+                for f in s.fila.fichas {
+                    if f.estado != .EnFila { continue }
+                    k += 1
+                    turno_de(s, mut v, f.id, k, w)
+                }
+                if k == 0 { parrafo(s, mut v, "nada", if s.videos.len() == 0 { "Aquí esperan su turno los videos. El primer editor libre toma el de arriba." } else { "No queda nada por empezar. Escriba arriba el próximo video y el primer editor libre lo toma." }, suave(), w) }
+                v.spacer("fin", .Fill, fijo(18.0))
+            }
+            if s.fila.cuantos(.EnFila).to_f32() * 74.0 > s.alto - 291.0 { velo(mut v, "velo", VELO, 22.0) }
+        }
+        let filo = fondo(mut v, RAYA, 0.0)
+        v.rect("filo", ui.Box { style: filo, w: .Fill, h: fijo(1.0) })
+        v.row("cupo", ui.Box { w: .Fill, h: fijo(34.0), align: .Center, gap: 8.0 }) { mut v =>
+            dice(s, mut v, "t", "Editores a la vez", nombre())
+            v.spacer("e", .Fill, fijo(1.0))
+            toque(mut v, "menos", "Un editor menos", .Menos, .Cupo { mas: false })
+            dice(s, mut v, "n", "${s.fila.cupo}", titulo())
+            toque(mut v, "mas", "Un editor más", .Mas, .Cupo { mas: true })
+        }
+    }
+}
+fn turno_de(s: Panel, mut v: ui.View<Msg>, id: u64, k: u64, w: f32) {
+    let x = s.videos[id]
+    let st = v.style(ui.Style { radius: 11.0, animate: true, fade_enter: true, bg: .Some(tinte(ALZA, 0.5)), hover_bg: .Some(tinte(ALZA, 0.9)) })
+    v.row("v$id", ui.Box { style: st, w: .Fill, h: .Hug, align: .Center, gap: 8.0, pad: ui.Insets { left: 12.0, top: 7.0, right: 6.0, bottom: 7.0 } }) { mut v =>
+        v.col("k", ui.Box { w: fijo(20.0), h: .Hug }) { mut v => dice(s, mut v, "k", "$k", titulo().de(if k == 1 { BRASA } else { TENUE })) }
+        if s.borra == .Some(id) {
+            // Los botones van lejos de la equis: un doble clic no puede confirmar solo.
+            let bw = w - 18.0 - 20.0 - 8.0
+            v.col("seguro", ui.Box { w: fijo(bw), h: .Hug, gap: 6.0 }) { mut v =>
+                parrafo(s, mut v, "n", "¿Borrar «${x.nombre}»?", nombre(), bw, 2)
+                parrafo(s, mut v, "p", "Se van todas sus versiones y copias. La grabación original se queda.", suave(), bw, 3)
+                v.row("b", ui.Box { w: .Hug, h: .Hug, gap: 6.0 }) { mut v =>
+                    boton(s, mut v, "deja", "Dejarlo", .Normal, .Deja)
+                    boton(s, mut v, "borra", "Borrar", .Chico, .Retira { id })
+                }
+            }
+            return
+        }
+        let tw = w - 18.0 - 20.0 - 16.0 - 26.0
+        v.col("q", ui.Box { w: fijo(tw), h: .Hug, gap: 1.0 }) { mut v =>
+            parrafo(s, mut v, "n", x.nombre, nombre(), tw, 2)
+            parrafo(s, mut v, "p", x.pide, suave(), tw, 2)
+        }
+        v.col("b", ui.Box { w: fijo(26.0), h: .Hug, gap: 2.0 }) { mut v =>
+            if k > 1 { toque(mut v, "sube", "Que «${x.nombre}» sea el próximo", .Sube, .Primero { id }, 26.0) }
+            toque(mut v, "saca", "Borrar «${x.nombre}»", .Cierra, .Retira { id }, 26.0)
+        }
+    }
+}
+
+/// Nadie trabajando: el equipo completo, esperando.
+fn reposo(s: Panel, mut v: ui.View<Msg>, w: f32, h: f32) {
+    let cw = std.num.clamp((w - 32.0 - 48.0) / 5.0, 100.0, 176.0)
+    let siguen: Vec<u64> = []
+    for f in s.fila.fichas { if f.estado == .EnFila && siguen.len() < s.fila.cupo { siguen.push(f.id) } }
+    let st = placa(mut v, 16.0)
+    let tam: f32 = if h > 330.0 { 96.0 } else if h > 270.0 { 78.0 } else if h > 210.0 { 60.0 } else { 44.0 }
+    let quedan = s.fila.cuantos(.EnFila)
+    v.col("reposo", ui.Box { style: st, w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: if h > 210.0 { 20.0 } else { 10.0 } }) { mut v =>
+        v.row("caras", ui.Box { w: .Hug, h: .Hug, gap: 12.0 }) { mut v =>
+            for ed in 0..s.editores.len() {
+                v.col("e$ed", ui.Box { w: fijo(cw), h: .Hug, align: .Center, gap: 6.0 }) { mut v =>
+                    cara(mut v, "c", ed, s.editores[ed].piel, tam, false)
+                    dice(s, mut v, "n", s.editores[ed].nombre, titulo())
+                    if ed < siguen.len() && h > 210.0 { parrafo(s, mut v, "v", "Sigue: ${s.videos[siguen[ed]].nombre}", suave(), cw - 8.0, 2, true) }
+                }
+            }
+        }
+        v.col("t", ui.Box { w: .Hug, h: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+            dice(s, mut v, "t", if quedan > 1 { "$quedan videos en fila, ${s.fila.cupo} a la vez" } else if quedan == 1 { "Queda un video en fila" } else if s.videos.len() == 0 { "Pida su primer video" } else { "La fila quedó vacía" }, grande())
+            dice(s, mut v, "q", if quedan > 0 { "Cada editor toma uno, lo lleva hasta el final y otro lo revisa." } else if s.videos.len() == 0 { "Cuéntele a su agente, en el chat, qué quiere y dónde está la grabación." } else { "Escriba a la izquierda el próximo video." }, suave())
+            if s.videos.len() == 0 { dice(s, mut v, "z", "Si solo tiene la idea, escríbala a la izquierda.", suave()) }
+        }
+    }
+}
+
+/// Quien trabaja llena la sala entera: con cinco son tres arriba y dos más anchos abajo.
+fn puestos(s: Panel, mut v: ui.View<Msg>, quienes: Vec<u64>, w: f32, h: f32) {
+    let n = quienes.len()
+    let cols: u64 = if w >= 760.0 { 3 } else { 2 }
+    let pisos = (n + cols - 1) / cols
+    let ch = std.num.clamp((h - AIRE * (pisos.to_f32() - 1.0)) / pisos.to_f32(), 150.0, 460.0)
+    v.scroll("puestos", ui.Box { w: .Fill, h: .Fill, gap: AIRE }) { mut v =>
+        for r in 0..pisos {
+            let sobra = n % pisos
+            let k = n / pisos + (if r < sobra { 1 } else { 0 })
+            let desde = r * (n / pisos) + std.num.min(r, sobra)
+            let cw = (w - AIRE * (k.to_f32() - 1.0)) / k.to_f32()
+            v.row("r$r", ui.Box { w: .Fill, h: .Hug, gap: AIRE }) { mut v => for j in 0..k { puesto(s, mut v, quienes[desde + j], cw, ch) } }
+        }
+    }
+}
+
+/// El puesto de un editor: el video que tiene, moviéndose, qué le está haciendo y qué acaba de hacerle.
+fn puesto(s: Panel, mut v: ui.View<Msg>, ed: u64, w: f32, h: f32) {
+    let .Some(id) = s.fila.de(ed) else { return }
+    if id >= s.videos.len() { return }
+    let e = s.editores[ed]
+    let x = s.videos[id]
+    let color = oficio_color(x.oficio)
+    let bajo = h < 215.0
+    let margen: f32 = if bajo { 10.0 } else { 14.0 }
+    let base = placa(mut v, 16.0)
+    let luz = v.style(ui.Style {
+        radius: 16.0, animate: true, border_w: 1.5
+        bg: .Some(tinte(color, if x.brilla { 0.26 } else { 0.10 })), hover_bg: .Some(tinte(color, 0.18))
+        border: .Some(tinte(color, if x.brilla { 1.0 } else { 0.45 }))
+    })
+    v.stack("p$ed", ui.Box { style: base, w: fijo(w), h: fijo(h) }) { mut v =>
+        v.rect("toca", ui.Box { style: luz, w: .Fill, h: .Fill })
+        v.on_click(.Ir { id })
+        v.describe_label("Abrir «${x.nombre}», lo tiene ${e.nombre}")
+        let pw = std.num.min((h - margen * 2.0) * 9.0 / 16.0, w * 0.38)
+        let tw = w - margen * 2.0 - 14.0 - pw
+        let hueco = h - 28.0 - 40.0 - 44.0 - 38.0 - 27.0 - 54.0
+        let caben = if bajo { 0 } else { std.num.clamp(hueco / 23.0, 0.0, 6.0).to_u64() }
+        v.row("d", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 14.0, pad: ui.Insets.all(margen) }) { mut v =>
+            cuadro(mut v, "m", HUECO_SALA + id.to_u32(), pw, 11.0)
+            v.col("q", ui.Box { w: fijo(tw), h: .Fill, gap: if bajo { 6.0 } else { 9.0 } }) { mut v =>
+                let fr: f32 = if bajo { 30.0 } else { 38.0 }
+                v.row("quien", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 9.0 }) { mut v =>
+                    rostro(mut v, "f", ed, e.piel, fr, color, s.trabaja)
+                    v.col("n", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                        dice(s, mut v, "n", e.nombre, titulo(), tw - fr - 14.0)
+                        let largo = x.lleva(oficio_nombre(x.oficio))
+                        let corto = oficio_nombre(x.oficio)
+                        dice(s, mut v, "o", if s.mide(largo, nombre()) <= tw - fr - 14.0 { largo } else { corto }, nombre().de(color), tw - fr - 9.0)
+                    }
+                }
+                v.col("vt", ui.Box { w: fijo(tw), h: if !bajo && w < 420.0 { fijo(44.0) } else { .Hug } }) { mut v =>
+                    parrafo(s, mut v, "v", x.nombre, Papel { tam: if bajo { 14.0 } else { 15.5 }, cara: ui.FACE_SEMIBOLD, color: TINTA }, tw, 2)
+                }
+                parrafo(s, mut v, "h", x.ahora(), nombre(), tw, 2)
+                reciente(s, mut v, x, caben, tw)
+                v.spacer("e", .Fill, .Fill)
+                if !bajo { bloques(mut v, x, tw) }
+                tira(mut v, "tira", x, tw, 7.0, s.trabaja)
+            }
+        }
+    }
+}
+/// Los últimos cambios, el más nuevo arriba.
+fn reciente(s: Panel, mut v: ui.View<Msg>, x: Video, cuantos: u64, w: f32) {
+    let n = x.diario.len()
+    let k = std.num.min(n, cuantos)
+    if k == 0 { return }
+    v.col("dia", ui.Box { w: fijo(w), h: .Hug, gap: 5.0 }) { mut v =>
+        for i in 0..k {
+            let d = n - 1 - i
+            let st = v.style(ui.Style { animate: true, fade_enter: true })
+            v.row("d$d", ui.Box { style: st, w: .Fill, h: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+                let punto = fondo(mut v, oficio_color(x.diario[d].oficio), 3.0)
+                v.rect("p", ui.Box { style: punto, w: fijo(6.0), h: fijo(6.0) })
+                dice(s, mut v, "t", x.diario[d].que, suave(), w - 14.0)
+            }
+        }
+    }
+}
+/// La línea de tiempo en pequeño: cada escena del color de quien la tocó de último.
+fn bloques(mut v: ui.View<Msg>, x: Video, w: f32) {
+    let n = x.plan.escenas.len()
+    let total = std.num.max(x.plan.dura(), 1.0)
+    let libre = w - 3.0 * (std.num.max(n, 1) - 1).to_f32()
+    v.row("bl", ui.Box { w: fijo(w), h: fijo(20.0), gap: 3.0 }) { mut v =>
+        for i in 0..n {
+            let aqui = x.escena == i + 1
+            let st = v.style(ui.Style { radius: 5.0, animate: true, fade_enter: true, bg: .Some(tinte(oficio_color(x.manos[i]), if aqui { 1.0 } else { 0.58 })) })
+            v.rect("b$i", ui.Box { style: st, w: fijo(std.num.max(libre * x.plan.escenas[i].dura / total, 3.0)), h: .Fill })
+        }
+    }
+}
+
+/// Los que no tienen video ahora mismo.
+fn descanso(s: Panel, mut v: ui.View<Msg>, libres: Vec<u64>, w: f32) {
+    let st = placa(mut v, 14.0)
+    let n = libres.len()
+    v.row("libres", ui.Box { style: st, w: fijo(w), h: .Fill, align: .Center, gap: 10.0, pad: ui.Insets { left: 16.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        dice(s, mut v, "t", if n == 1 { "Libre" } else { "Libres" }, titulo())
+        for i in 0..n {
+            let ed = libres[i]
+            cara(mut v, "c$ed", ed, s.editores[ed].piel, 38.0, false)
+            if n < 3 { dice(s, mut v, "n$ed", s.editores[ed].nombre, nombre()) }
+        }
+    }
+}
+
+/// La máquina que hace el MP4: dos a la vez, porque con dos ya se usa entera.
+fn maquina(s: Panel, mut v: ui.View<Msg>, w: f32) {
+    let st = placa(mut v, 14.0)
+    let haciendo: Vec<u64> = []
+    for f in s.fila.fichas { if f.estado == .Haciendo { haciendo.push(f.id) } }
+    let n = haciendo.len()
+    let espera = s.fila.cuantos(.PorHacer)
+    v.row("maq", ui.Box { style: st, w: fijo(w), h: .Fill, align: .Center, gap: 12.0, pad: ui.Insets { left: 16.0, top: 0.0, right: 16.0, bottom: 0.0 } }) { mut v =>
+        icono(mut v, "i", .Maquina, 18.0, BRASA)
+        dice(s, mut v, "t", "Máquina", titulo())
+        if n == 0 { dice(s, mut v, "q", if w > 640.0 { "Hace el video final cuando usted lo aprueba, dos a la vez." } else { "Dos videos a la vez" }, suave(), w - 266.0) }
+        let vacios = s.fila.renders - std.num.min(n, s.fila.renders)
+        let cada = (w - 32.0 - 110.0 - vacios.to_f32() * 58.0 - (if espera > 0 { 96.0 } else { 0.0 })) / std.num.max(n, 1).to_f32()
+        for i in 0..n {
+            v.row("l${haciendo[i]}", ui.Box { w: fijo(cada - 12.0), h: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+                anillo(s, mut v, "a", 46.0, s.videos[haciendo[i]].avance, BRASA, false)
+                parrafo(s, mut v, "n", s.videos[haciendo[i]].nombre, nombre(), cada - 74.0, 2)
+            }
+        }
+        v.spacer("e", .Fill, fijo(1.0))
+        for i in 0..vacios { anillo(s, mut v, "z$i", 46.0, 0.0, BRASA, true) }
+        if espera > 0 { dice(s, mut v, "n", "$espera en turno", nombre().de(BRASA)) }
+    }
+}
+
+/// Lo terminado: primero lo que espera una decisión suya, que es lo único que frena.
+fn repisa(s: Panel, mut v: ui.View<Msg>, w: f32, h: f32) {
+    let st = placa(mut v, 14.0)
+    let mini = (h - 58.0) * 9.0 / 16.0
+    let espera: Vec<u64> = []
+    let listos: Vec<u64> = []
+    for f in s.fila.fichas {
+        if f.estado == .Espera || f.estado == .PorRevisar { espera.push(f.id) }
+        if f.estado == .Listo { listos.push(f.id) }
+    }
+    let ew = mini + 12.0 + 168.0
+    let lw = mini + 10.0 + 100.0
+    // Se guarda sitio para que siempre se vea al menos uno de los listos.
+    let campo_e = w - 32.0 - 45.0 - (if listos.len() > 0 { lw + 48.0 } else { 120.0 })
+    let caben = std.num.max(((campo_e - 56.0) / (ew + 14.0)).to_u64(), 1)
+    let salen = std.num.min(espera.len(), caben)
+    let faltan = espera.len() - salen
+    v.row("repisa", ui.Box { style: st, w: .Fill, h: fijo(h), gap: 22.0, pad: ui.Insets { left: 16.0, top: 12.0, right: 16.0, bottom: 12.0 } }) { mut v =>
+        v.col("espera", ui.Box { w: .Hug, h: .Fill, gap: 8.0 }) { mut v =>
+            v.row("c", ui.Box { w: .Hug, h: fijo(24.0), align: .Center, gap: 10.0 }) { mut v =>
+                dice(s, mut v, "t", "Esperan su visto bueno", titulo())
+                if s.fila.cuantos(.Espera) > 0 { cuenta(s, mut v, "n", s.fila.cuantos(.Espera), BRASA) }
+            }
+            if espera.len() == 0 { parrafo(s, mut v, "nada", "Cuando un video quede revisado, aparece aquí para que usted decida.", suave(), 220.0) }
+            v.row("f", ui.Box { w: .Hug, h: .Fill, gap: 14.0 }) { mut v =>
+                for i in 0..salen { por_ver(s, mut v, espera[(i + s.gira_e) % espera.len()], mini, ew) }
+                if faltan > 0 { sobran(s, mut v, faltan, .Otros { listos: false, n: salen }) }
+            }
+        }
+        let filo = fondo(mut v, RAYA, 0.0)
+        v.rect("filo", ui.Box { style: filo, w: fijo(1.0), h: .Fill })
+        v.col("listos", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+            v.row("c", ui.Box { w: .Hug, h: fijo(24.0), align: .Center, gap: 10.0 }) { mut v =>
+                dice(s, mut v, "t", "Listos", titulo())
+                if listos.len() > 0 { cuenta(s, mut v, "n", listos.len(), 0x35D6A0) }
+            }
+            if listos.len() == 0 { parrafo(s, mut v, "nada", "Los videos terminados, para bajarlos.", suave(), 220.0) }
+            let ya = salen.to_f32() * (ew + 14.0) + (if faltan > 0 { 56.0 } else { 0.0 })
+            let campo_l = w - 32.0 - 45.0 - std.num.max(ya, 230.0)
+            let todos = listos.len().to_f32() * (lw + 14.0) <= campo_l + 14.0
+            let salen_l = if todos { listos.len() } else { std.num.min(listos.len(), std.num.max(((campo_l - 56.0) / (lw + 14.0)).to_u64(), 1)) }
+            v.row("f", ui.Box { w: .Fill, h: .Fill, gap: 14.0 }) { mut v =>
+                for i in 0..salen_l { listo(s, mut v, listos[listos.len() - 1 - (i + s.gira_l) % listos.len()], mini, lw) }
+                if listos.len() > salen_l { sobran(s, mut v, listos.len() - salen_l, .Otros { listos: true, n: salen_l }) }
+            }
+        }
+    }
+}
+/// Los que no caben: tocarlo trae los siguientes.
+fn sobran(s: Panel, mut v: ui.View<Msg>, n: u64, msg: Msg) {
+    v.col("mas", ui.Box { w: .Hug, h: .Fill, justify: .Center }) { mut v => boton(s, mut v, "n", "+$n", .Normal, msg) }
+}
+fn listo(s: Panel, mut v: ui.View<Msg>, id: u64, mini: f32, w: f32) {
+    let x = s.videos[id]
+    let marco = v.style(ui.Style { radius: 10.0, animate: true, fade_enter: true, bg: .Some(tinte(ALZA, 0.0)), hover_bg: .Some(tinte(ALZA, 0.9)) })
+    v.stack("l$id", ui.Box { w: fijo(w), h: fijo(mini * 16.0 / 9.0) }) { mut v =>
+        v.rect("toca", ui.Box { style: marco, w: .Fill, h: .Fill })
+        v.on_click(.Ir { id })
+        v.describe_label("Abrir «${x.nombre}»")
+        v.row("d", ui.Box { w: .Fill, h: .Fill, gap: 10.0 }) { mut v =>
+            cuadro(mut v, "s", HUECO_SALA + id.to_u32(), mini, 8.0)
+            v.col("q", ui.Box { w: fijo(w - mini - 10.0), h: .Fill, gap: 5.0 }) { mut v =>
+                parrafo(s, mut v, "n", x.nombre, nombre(), w - mini - 10.0, 3)
+                dice(s, mut v, "d", segundos(x.plan.dura()), suave(), w - mini - 10.0)
+                v.spacer("e", .Fill, .Fill)
+                v.row("b", ui.Box { w: .Hug, h: .Hug }) { mut v => boton(s, mut v, "baja", "Bajar", .Normal, .Baja { id }, 0.0, .Baja) }
+            }
+        }
+    }
+}
+fn por_ver(s: Panel, mut v: ui.View<Msg>, id: u64, mini: f32, w: f32) {
+    let x = s.videos[id]
+    let ya = s.fila.es(id, .Espera)
+    let tw = w - mini - 12.0
+    v.row("e$id", ui.Box { w: fijo(w), h: fijo(mini * 16.0 / 9.0), gap: 12.0 }) { mut v =>
+        cuadro(mut v, "m", HUECO_SALA + id.to_u32(), mini, 8.0)
+        v.col("q", ui.Box { w: fijo(tw), h: .Fill, gap: 5.0 }) { mut v =>
+            parrafo(s, mut v, "n", x.nombre, nombre(), tw, 2)
+            dice(s, mut v, "d", if ya { segundos(x.plan.dura()) } else { "Falta que otro lo revise" }, suave(), tw)
+            v.spacer("e", .Fill, .Fill)
+            if ya {
+                v.row("b", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                    // Un solo botón encendido a la vez: si arriba está el de empezar, manda ese.
+                    boton(s, mut v, "si", "Aprobar", if s.trabaja { .Accion } else { .Normal }, .Aprueba { id }, 0.0, .Bien)
+                    boton(s, mut v, "ver", "Abrir", .Normal, .Ir { id })
+                }
+            }
+        }
+    }
+}

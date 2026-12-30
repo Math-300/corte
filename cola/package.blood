@@ -1,0 +1,6 @@
+/// La fila de trabajo de los editores. Sin disco ni red: la misma lógica corre en el panel y en el servidor.
+Package {
+    name: "cola"
+    version: "0.0.1"
+    deps: []
+}

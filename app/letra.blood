@@ -1,0 +1,57 @@
+/// Texto: una fuente variable, sus cortes ya usados y las letras que el dibujante ya conoce.
+namespace corte
+
+/// Un punto de la fuente variable (grosor y ancho) con los contornos ya registrados.
+struct Cara { grosor: f32, ancho: f32, inst: kilat.font.Inst, letras: Map<u32, Trazo> }
+/// Un contorno registrado y su caja, en unidades de la fuente: izquierda, arriba, derecha, abajo.
+@derive(Copy)
+struct Trazo { id: u32, caja: [f32; 4] }
+
+pub struct Letra { fuente: kilat.font.Font, unidades: f32, caras: Vec<Cara> }
+
+/// Una línea puesta en letras, con el cursor en 0, 0 sobre la línea base.
+/// `cajas` es la tinta de cada letra que se ve; `falta` dice si la fuente no trae algún signo.
+pub struct Linea { pub letras: Vec<kilat.gfx.Glyph>, pub ancho: f32, pub escala: f32, pub cajas: Vec<[f32; 4]>, pub falta: bool }
+
+pub fn Letra.abrir(ruta: str) -> Letra needs { std.sys.Fs } fails { std.sys.IoError, kilat.font.Error } {
+    let fuente = kilat.font.Font.parse(std.sys.Fs.read(ruta)?, 0)?
+    let unidades = fuente.info().units
+    Letra { fuente, unidades, caras: [] }
+}
+
+/// El grosor va de 10 en 10 y el ancho de 1 en 1: a 30 cuadros por segundo el escalón no se ve, y los contornos se reutilizan.
+fn Letra.cara(mut l: Letra, grosor: f32, ancho: f32) -> u64 {
+    let (g, a) = (std.f32.round(grosor / 10.0) * 10.0, std.f32.round(ancho))
+    for i in 0..l.caras.len() { if l.caras[i].grosor == g && l.caras[i].ancho == a { return i } }
+    let inst = l.fuente.at([kilat.font.Coord { tag: "wght", value: g }, kilat.font.Coord { tag: "wdth", value: a }])
+    l.caras.push(Cara { grosor: g, ancho: a, inst: move inst, letras: Map.new() })
+    l.caras.len() - 1
+}
+
+/// `junta` es el espacio extra entre letras, en partes del tamaño.
+pub fn Letra.linea(mut l: Letra, mut r: kilat.gfx.Raster, texto: str, tam: f32, grosor: f32, ancho: f32, junta: f32) -> Linea {
+    let c = l.cara(grosor, ancho)
+    let puestas: Vec<kilat.font.Shaped> = []
+    l.fuente.shape(mut l.caras[c].inst, texto, [], false, mut puestas)
+    let letras: Vec<kilat.gfx.Glyph> = []
+    let cajas: Vec<[f32; 4]> = []
+    let falta = false
+    let g = tam / l.unidades
+    let x: f32 = 0.0
+    for p in puestas {
+        if p.glyph == 0 { falta = true }
+        let u = Trazo { id: 0, caja: [0.0, 0.0, 0.0, 0.0] }
+        if l.caras[c].letras.get_cloned(p.glyph) is .Some(ya) { u = ya } else {
+            let via = kilat.geom.Path.new()
+            l.fuente.outline(mut l.caras[c].inst, p.glyph, mut via)
+            let caja = via.bounds()
+            u = Trazo { id: r.add_outline(move via), caja }
+            l.caras[c].letras.insert(p.glyph, u)
+        }
+        let (px, py) = (x + p.dx * tam, p.dy * tam)
+        letras.push(kilat.gfx.Glyph { outline: u.id, x: px, y: py })
+        if u.caja[2] > u.caja[0] { cajas.push([px + u.caja[0] * g, py + u.caja[1] * g, px + u.caja[2] * g, py + u.caja[3] * g]) }
+        x += (p.advance + junta) * tam
+    }
+    Linea { letras, ancho: x - junta * tam, escala: g, cajas, falta }
+}

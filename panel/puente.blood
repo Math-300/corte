@@ -1,0 +1,305 @@
+/// La puerta con el navegador: lo que pide el adaptador `ui.web`, más las propias (letras, cuadros, sonido y la mesa).
+namespace panel
+
+struct Abierto { s: ui.web.Surface<Msg>, app: Panel, px: Vec<u8> }
+
+@export("open_surface")
+pub fn open_surface(ancho: f32, alto: f32, quieto: u32) -> u64 {
+    std.hot.box_new(Abierto { s: ui.web.Surface.open_with_capacity<Msg>(2048, ancho, alto, quieto != 0), app: nuevo_en(ancho, alto, quieto != 0), px: [] })
+}
+fn nuevo_en(ancho: f32, alto: f32, quieto: bool) -> Panel {
+    let p = Panel.nuevo(ancho, alto)
+    p.quieto = quieto
+    p
+}
+@export("close_surface")
+pub fn close_surface(m: u64) { std.hot.box_drop<Abierto>(m) }
+
+@export("panel_letras")
+pub fn panel_letras(m: u64, grotesca: [u8], serifa: [u8], viva: u32) -> u32 {
+    let .Some(l) = corte.Lienzo.con(grotesca, serifa) else { return 0 }
+    let x = std.hot.box_take<Abierto>(m)
+    x.app.motor = []
+    x.app.avances = l.avances()
+    x.app.motor.push(move l)
+    // Con una mesa de verdad se arranca vacío: los videos de muestra son solo para la página suelta.
+    if viva != 0 { x.app.pone(mesa.Mesa.nueva()) } else { x.app.prepara() }
+    x.s.win.invalidate()
+    std.hot.box_put(m, move x)
+    1
+}
+
+@export("step_surface")
+pub fn step_surface(m: u64, ahora: u64, que: u32, mods: u32, a: i32, b: i32, mut out: [u32]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    x.app.ahora = ahora
+    // 2 es el cambio de tamaño: viene en dieciseisavos de punto.
+    if que == 2 { x.app.ancho = a.to_f32() / 16.0; x.app.alto = b.to_f32() / 16.0; x.s.win.invalidate() }
+    let h = x.s.step(mut x.app, ahora, que, mods, a, b)
+    let bien = ui.web.write_header(h, mut out)
+    std.hot.box_put(m, move x)
+    bien
+}
+@export("edit_surface")
+pub fn edit_surface(m: u64, id: u64, ahora: u64, base: u64, orden: u32, ancla: u32, cursor: u32, texto: [u8]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let bien = x.s.edit(mut x.app, id, ahora, base, orden, ancla, cursor, texto)
+    std.hot.box_put(m, move x)
+    if bien { 1 } else { 0 }
+}
+
+@export("read_surface_quads")
+pub fn read_surface_quads(m: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_quads(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_tris")
+pub fn read_surface_tris(m: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_tris(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_icons")
+pub fn read_surface_icons(m: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_icons(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_runs")
+pub fn read_surface_runs(m: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_runs(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_glyphs")
+pub fn read_surface_glyphs(m: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_glyphs(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_strokes")
+pub fn read_surface_strokes(m: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_strokes(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_images")
+pub fn read_surface_images(m: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_images(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_clips")
+pub fn read_surface_clips(m: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_clips(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_text")
+pub fn read_surface_text(m: u64, mut out: [u8]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_text(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_controls")
+pub fn read_surface_controls(m: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_controls(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_names")
+pub fn read_surface_names(m: u64, mut out: [u8]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_names(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+@export("read_surface_surfaces")
+pub fn read_surface_surfaces(m: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.s.copy_surfaces(mut out)
+    std.hot.box_put(m, move x)
+    n
+}
+
+/// Los huecos donde va imagen del motor: el video, las miniaturas de la línea de tiempo y las de la biblioteca.
+pub const HUECO_VIDEO: u32 = 1
+pub const HUECO_ANTES: u32 = 2
+pub const HUECO_AHORA: u32 = 3
+pub const HUECO_ESTILO: u32 = 200
+pub const HUECO_SUBT: u32 = 210
+pub const HUECO_PIEZA: u32 = 220
+pub const HUECO_ESCENA: u32 = 300
+/// Un hueco por video: su miniatura en la sala.
+pub const HUECO_SALA: u32 = 1000
+
+/// Cambia cuando el hueco hay que volver a pintarlo.
+@export("panel_version")
+pub fn panel_version(m: u64, hueco: u32) -> u32 {
+    let otra = std.hot.with_box<Abierto, u32>(m) { x => if x.app.repinta.contains(hueco) { 2147483648u32 } else { 0u32 } }
+    otra ^ version_de(m, hueco)
+}
+fn version_de(m: u64, hueco: u32) -> u32 {
+    std.hot.with_box<Abierto, u32>(m) { x =>
+        if hueco >= HUECO_SALA {
+            let id = (hueco - HUECO_SALA).to_u64()
+            return if id >= x.app.videos.len() { 0 } else if x.app.fila.en_manos(id) { x.app.videos[id].tic * 2 } else { x.app.videos[id].rev * 2 + 1 }
+        }
+        if x.app.abierto >= x.app.videos.len() { return 0 }
+        // Al cambiar de video cambia todo, aunque los contadores coincidan.
+        let y = x.app.videos[x.app.abierto]
+        let base = x.app.abierto.to_u32() * 4194304
+        if hueco == HUECO_VIDEO { base + y.tic }
+        else if hueco < HUECO_SUBT { base + y.rev * 64 + y.elegida.to_u32() }
+        else { base + y.rev }
+    }
+}
+
+/// Lo que se pinta en un hueco: un plan y su segundo.
+fn Panel.cuadro_de(p: Panel, hueco: u32) -> Option<(corte.Plan, f32)> {
+    if hueco >= HUECO_SALA {
+        let id = (hueco - HUECO_SALA).to_u64()
+        if id >= p.videos.len() || p.videos[id].plan.escenas.len() == 0 { return .None }
+        let y = p.videos[id]
+        return .Some(if p.fila.en_manos(id) { (y.plan.clone(), y.momento()) } else { suelta(y.plan.escenas[0], y.plan.estilo) })
+    }
+    if p.abierto >= p.videos.len() { return .None }
+    let x = p.videos[p.abierto]
+    let hay = x.plan.escenas.len()
+    if hueco == HUECO_VIDEO { return if hay == 0 { .None } else { .Some((x.plan.clone(), x.t)) } }
+    if hueco == HUECO_AHORA { return if hay == 0 { .None } else { .Some(suelta(x.plan.escenas[x.elegida], x.plan.estilo)) } }
+    if hueco == HUECO_ANTES {
+        let .Some(k) = x.ultimo() else { return .None }
+        let a = x.diario[k].antes
+        if x.elegida >= a.escenas.len() { return .None }
+        return .Some(suelta(a.escenas[x.elegida], a.estilo))
+    }
+    if hueco >= HUECO_ESCENA {
+        let i = (hueco - HUECO_ESCENA).to_u64()
+        if i >= hay { return .None }
+        return .Some(suelta(x.plan.escenas[i], x.plan.estilo))
+    }
+    if hueco >= HUECO_PIEZA { return .Some(suelta(ejemplo(corte.piezas()[(hueco - HUECO_PIEZA).to_u64()]), x.plan.estilo)) }
+    if hueco >= HUECO_SUBT {
+        let e = ejemplo("voz")
+        e.subtitulo = "${corte.subtitulos()[(hueco - HUECO_SUBT).to_u64()]}"
+        // Se muestra en la palabra con acento, que es donde cada estilo se luce.
+        let (solo, _) = suelta(e, x.plan.estilo)
+        return .Some((solo, e.dura - 0.3))
+    }
+    let e = if hay == 0 { ejemplo("cita") } else { x.plan.escenas[x.elegida].clone() }
+    .Some(suelta(e, corte.estilos()[(hueco - HUECO_ESTILO).to_u64()]))
+}
+fn suelta(e: corte.Escena, estilo: str) -> (corte.Plan, f32) {
+    let t = asentada(e)
+    let sola = e.clone()
+    sola.entra = "corte"
+    (corte.Plan { estilo: "$estilo", escenas: [move sola] }, t)
+}
+
+/// Pinta un hueco en RGBA de `w` por `h`. Devuelve cuántos bytes, o 0 si no hay nada que mostrar.
+@export("panel_pinta")
+pub fn panel_pinta(m: u64, hueco: u32, w: u32, h: u32, mut out: [u8]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n: u64 = 0
+    if x.app.motor.len() > 0 && w > 0 && h > 0 && w <= 2160 && h <= 3840 {
+        if x.app.cuadro_de(hueco) is .Some((plan, t)) {
+            let bien = provide { std.tasks.PoolTasks } { plan.pixeles(mut x.app.motor[0], t, w, h, mut x.px) }
+            x.app.anota_falta(hueco, bien)
+            if bien && x.px.len() <= out.len() {
+                n = std.slice.copy_from(mut out, x.px)
+            }
+        }
+    }
+    std.hot.box_put(m, move x)
+    n.to_u32()
+}
+
+/// Llegó una respuesta de la mesa, en JSON. Devuelve 0 si no se entiende.
+@export("panel_llega")
+pub fn panel_llega(m: u64, texto: [u8]) -> u32 {
+    let r = try { std.json.decode_bytes<mesa.Respuesta>(texto)? } catch { _ => { return 0 } }
+    let x = std.hot.box_take<Abierto>(m)
+    x.app.buzon.push(move r)
+    // Se entrega ya: un aviso puesto en la cola desde afuera queda por debajo de lo que atiende el siguiente paso, y no llega nunca.
+    ui.dispatch(mut x.s.win, mut x.app, .Llega)
+    std.hot.box_put(m, move x)
+    1
+}
+/// El próximo pedido para la mesa, en JSON. 0 si no hay; si no cabe, el largo que hace falta y se queda en turno.
+@export("panel_sale")
+pub fn panel_sale(m: u64, mut out: [u8]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n: u64 = 0
+    if x.app.salen.len() > 0 {
+        n = x.app.salen[0].len()
+        if n <= out.len() { if saca(mut x.app.salen, 0) is .Some(t) { let b = std.bytes.of_str(t); for i in 0..b.len() { out[i] = b[i] } } }
+    }
+    std.hot.box_put(m, move x)
+    n.to_u32()
+}
+/// La última versión de la mesa que se vio: con ella se pregunta si hay algo nuevo.
+@export("panel_visto")
+pub fn panel_visto(m: u64) -> u32 { std.hot.with_box<Abierto, u32>(m) { x => x.app.visto.to_u32() } }
+
+/// Las muestras del próximo sonido pendiente, en mono a 48 kHz. 0 si no hay ninguno.
+@export("panel_sonido")
+pub fn panel_sonido(m: u64, mut out: [f32]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let n: u64 = 0
+    if x.app.suena.len() > 0 {
+        if saca(mut x.app.suena, 0) is .Some((cual, tono, toma)) {
+            let v = sonido.efecto(cual, tono, toma)
+            n = std.num.min(v.len(), out.len())
+            for i in 0..n { out[i] = v[i] }
+        }
+    }
+    std.hot.box_put(m, move x)
+    n.to_u32()
+}
+
+/// El próximo trozo de grabación que hace falta, en JSON (`corte.PideCopia`). 0 si está todo.
+@export("panel_falta")
+pub fn panel_falta(m: u64, mut out: [u8]) -> u32 {
+    let pide = std.hot.with_box<Abierto, Option<corte.PideCopia>>(m) { x => x.app.falta() }
+    let .Some(p) = pide else { return 0 }
+    let b = std.bytes.of_str(std.json.encode(p))
+    if b.len() <= out.len() { for i in 0..b.len() { out[i] = b[i] } }
+    b.len().to_u32()
+}
+/// Llegaron segundos de grabación, en JSON (`corte.Copia`). Devuelve cuántos sirvieron.
+@export("panel_fotos")
+pub fn panel_fotos(m: u64, texto: [u8]) -> u32 {
+    let c = try { std.json.decode_bytes<corte.Copia>(texto)? } catch { _ => { return 0 } }
+    let x = std.hot.box_take<Abierto>(m)
+    let n = x.app.recibe_copia(c)
+    std.hot.box_put(m, move x)
+    n
+}
+/// El próximo trozo de voz del video que está andando, en mono a 48 kHz. 0 si no toca todavía.
+@export("panel_voz")
+pub fn panel_voz(m: u64, mut out: [f32]) -> u32 {
+    let x = std.hot.box_take<Abierto>(m)
+    let v = x.app.habla()
+    let n = std.num.min(v.len(), out.len())
+    for i in 0..n { out[i] = v[i] }
+    std.hot.box_put(m, move x)
+    n.to_u32()
+}
+/// Cuántos segundos faltan para que suene el último trozo entregado.
+@export("panel_voz_en")
+pub fn panel_voz_en(m: u64) -> f32 { std.hot.with_box<Abierto, f32>(m) { x => x.app.voz_en } }
+/// Cambia cuando hay que callar lo que ya se entregó.
+@export("panel_voz_corte")
+pub fn panel_voz_corte(m: u64) -> u32 { std.hot.with_box<Abierto, u32>(m) { x => x.app.voz_corte } }

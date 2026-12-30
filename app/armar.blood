@@ -1,0 +1,288 @@
+/// `corte armar`: de una grabación hablada y sus palabras, un plan ya montado. Qué se quita está en `silencios`; aquí los
+/// tramos se parten en escenas cortas con cambio de encuadre, y se escribe el plan y lo que quedó fuera.
+namespace corte
+
+priv const ESCENA_CORTA: f32 = 1.2
+priv const ESCENA_LARGA: f32 = 5.5
+priv const ESCENA_IDEAL: f32 = 3.0
+/// Más largo, el gancho se hace pesado (las reglas avisan).
+priv const GANCHO: f32 = 3.0
+/// Cortar donde la palabra de antes aún suena (la transcripción las pisa) solo si no hay otra.
+priv const PISADA: f32 = 20.0
+/// Lo que se acerca una escena sí y otra no, para que el corte se vea querido y no un salto.
+priv const ACERCA: str = "1.12"
+
+/// `escenas` van en cuadros del archivo; `fuera` dice por cada palabra por qué se quitó (vacío: se queda); `total` son los
+/// cuadros que tiene la grabación.
+pub struct Armado { pub escenas: Vec<Tramo>, pub fuera: Vec<str>, pub total: u64 }
+
+pub fn monta(ds: Vec<Dicha>, dura: f64) -> Result<Armado, str> {
+    if ds.len() == 0 { return .Err("no hay ninguna palabra: no hay nada que armar") }
+    let total = std.f64.round(std.f64.max(dura, 0.0) * CUADROS.to_f64()).to_u64()
+    let u = ds.len() - 1
+    if ds[u].de + 100 > ms_de(total) { return .Err("«${ds[u].t}» suena en el segundo ${al_segundo(ds[u].de)} y la grabación dura ${escribe(dura, 1)} s: ¿las palabras son de otra grabación?") }
+    let fuera = descarta(ds)
+    let tramos = conservar(ds, fuera, total)
+    if tramos.len() == 0 { return .Err("todo son muletillas o tomas repetidas: no queda nada que armar") }
+    estira(ds, mut tramos, total)
+    // Un trozo de menos de 0,3 s no se puede dejar: lo quitado que lo encierra se queda.
+    while devuelve_destello(ds, mut fuera, tramos) {
+        tramos = conservar(ds, fuera, total)
+        estira(ds, mut tramos, total)
+    }
+    let escenas: Vec<Tramo> = []
+    for i in 0..tramos.len() {
+        let suyas: Vec<u64> = []
+        for k in 0..ds.len() { if fuera[k].len() == 0 && ds[k].de >= ms_de(tramos[i].de) && ds[k].de < ms_de(tramos[i].a) { suyas.push(k) } }
+        parte(ds, suyas, tramos[i], mut escenas)
+    }
+    .Ok(Armado { escenas, fuera, total })
+}
+
+/// Si algún tramo quedó en un destello, devuelve lo quitado antes y después de sus palabras. Dice si devolvió algo.
+priv fn devuelve_destello(ds: Vec<Dicha>, mut fuera: Vec<str>, tramos: Vec<Tramo>) -> bool {
+    for t in tramos {
+        if t.a - t.de >= 9 { continue }
+        let (i, devuelto) = (0u64, false)
+        while i < ds.len() && !(fuera[i].len() == 0 && ds[i].de >= ms_de(t.de)) { i += 1 }
+        let j = i
+        while j < ds.len() && fuera[j].len() == 0 && ds[j].de < ms_de(t.a) { j += 1 }
+        while i > 0 && fuera[i - 1].len() > 0 { i -= 1; fuera[i] = ""; devuelto = true }
+        while j < ds.len() && fuera[j].len() > 0 { fuera[j] = ""; j += 1; devuelto = true }
+        if devuelto { return true }
+    }
+    false
+}
+
+/// Un tramo de menos de 1,2 s se alarga con el silencio de al lado, sin tocar otra palabra ni otro tramo.
+priv fn estira(ds: Vec<Dicha>, mut tramos: Vec<Tramo>, total: u64) {
+    let pide = cuadro_despues(1200)
+    for i in 0..tramos.len() {
+        let t = tramos[i]
+        if t.a - t.de >= pide { continue }
+        let tope = if i + 1 < tramos.len() { tramos[i + 1].de } else { total }
+        let piso = if i > 0 { tramos[i - 1].a } else { 0 }
+        for k in 0..ds.len() {
+            if ds[k].de >= ms_de(t.a) { tope = std.num.min(tope, cuadro_antes(ds[k].de)) }
+            if ds[k].de < ms_de(t.de) { piso = std.num.max(piso, cuadro_despues(ds[k].a)) }
+        }
+        let a = std.num.max(t.a, std.num.min(t.de + pide, tope))
+        let de = if a - t.de >= pide || a < pide { t.de } else { std.num.min(t.de, std.num.max(piso, a - pide)) }
+        tramos[i] = Tramo { de, a }
+    }
+}
+
+/// Lo que cuesta cortar entre la palabra `x` y la `y`: mejor en un punto, luego en una coma, luego en una pausa.
+priv fn corte_en(x: Dicha, y: Dicha) -> f32 {
+    let q: f32 = if cierra(x.t) { 0.0 } else if respira(x.t) { 1.0 } else if y.de >= x.a + 250 { 1.5 } else { 4.0 }
+    // Terminar en «de» o «el» deja la frase colgando, y una palabra muy corta se va sin leerse.
+    q + (if ligera(x.t) { 3.0 } else { 0.0 }) + (if y.de < x.de + 220 { 1.5 } else { 0.0 }) + (if x.a > y.de + 33 { PISADA } else { 0.0 })
+}
+priv fn escena_de(cuadros: u64, gancho: bool) -> f32 {
+    let s = cuadros.to_f32() / CUADROS.to_f32()
+    let larga = if gancho { GANCHO } else { ESCENA_LARGA }
+    let q = 0.6 + (s - ESCENA_IDEAL) * (s - ESCENA_IDEAL) * 0.15
+    if s < ESCENA_CORTA - 0.001 { q + 100.0 + (ESCENA_CORTA - s) * 100.0 } else if s > larga + 0.001 { q + 100.0 + (s - larga) * 100.0 } else { q }
+}
+/// Parte un tramo en escenas por el reparto de menor costo, de atrás hacia delante. `v` son sus palabras. Se corta donde
+/// la palabra de antes ya terminó y la de después aún no empieza (con un cuadro de margen).
+priv fn parte(ds: Vec<Dicha>, v: Vec<u64>, t: Tramo, mut out: Vec<Tramo>) {
+    // Dónde se puede cortar, y entre qué palabras de `v` cae cada corte.
+    let en: Vec<u64> = [t.de]
+    let tras: Vec<u64> = [0]
+    for i in 1..v.len() {
+        let (x, y) = (ds[v[i - 1]].clone(), ds[v[i]].clone())
+        // Se corta sobre la palabra que entra: lo de antes sigue en pantalla hasta que suena.
+        let k = cuadro_antes(y.de)
+        if ms_de(k) > x.de && k > en[en.len() - 1] && k < t.a { en.push(k); tras.push(i) }
+    }
+    en.push(t.a)
+    tras.push(v.len())
+    let n = en.len() - 1
+    let gancho = out.len() == 0
+    let costo: Vec<f32> = Vec.filled<f32>(n + 1, 0.0)
+    let sigue: Vec<u64> = Vec.filled<u64>(n + 1, n)
+    let i = n
+    while i > 0 {
+        i -= 1
+        let mejor: f32 = -1.0
+        for j in i + 1..n + 1 {
+            let q = escena_de(en[j] - en[i], gancho && i == 0) + costo[j] + (if j < n { corte_en(ds[v[tras[j] - 1]].clone(), ds[v[tras[j]]].clone()) } else { 0.0 })
+            if mejor < 0.0 || q < mejor { mejor = q; sigue[i] = j }
+        }
+        costo[i] = mejor
+    }
+    let at: u64 = 0
+    while at < n { out.push(Tramo { de: en[at], a: en[sigue[at]] }); at = sigue[at] }
+}
+
+priv fn al_segundo(ms: u64) -> str { escribe(ms.to_f64() / 1000.0, 2) }
+priv fn segundo_de(k: u64) -> str { std.json.encode(k.to_f32() / CUADROS.to_f32()) }
+
+/// El plan, con las rutas tal como llegaron. Una grabación `acostada` va entera: de pie se le cortarían los lados.
+pub fn plan_armado(a: Armado, estilo: str, toma: str, palabras: str, acostada: bool) -> str {
+    let ruta = std.json.encode(toma)
+    let out = "{\n  \"estilo\": ${std.json.encode(estilo)},\n  \"subtitulo\": \"limpio\",\n  \"lugar\": \"abajo\",\n  \"palabras\": ${std.json.encode(palabras)},\n  \"escenas\": ["
+    for i in 0..a.escenas.len() {
+        let e = a.escenas[i]
+        let cerca = if acostada { ", \"encuadre\": \"entero\"" } else if i % 2 == 1 { ", \"cerca\": $ACERCA" } else { "" }
+        let coma = if i + 1 < a.escenas.len() { "," } else { "" }
+        out = "$out\n    { \"pieza\": \"voz\", \"toma\": $ruta, \"desde\": ${segundo_de(e.de)}, \"dura\": ${segundo_de(e.a - e.de)}$cerca }$coma"
+    }
+    "$out\n  ]\n}\n"
+}
+
+/// Todo lo que quedó fuera, de qué segundo a qué segundo y por qué, para que se pueda devolver; y cuánto duraba y cuánto queda.
+pub fn informe(a: Armado, ds: Vec<Dicha>) -> Vec<str> {
+    let out: Vec<str> = []
+    let (hecho, quitado, cortes) = (0u64, 0u64, 0u64)
+    for i in 0..a.escenas.len() + 1 {
+        let (de, sigue) = if i < a.escenas.len() { (a.escenas[i].de, a.escenas[i].a) } else { (a.total, a.total) }
+        if de > hecho {
+            out.push("quitado de ${al_segundo(ms_de(hecho))} a ${al_segundo(ms_de(de))} s (${al_segundo(ms_de(de - hecho))} s): ${por_que(a, ds, ms_de(hecho), ms_de(de))}")
+            quitado += de - hecho
+            cortes += 1
+        }
+        hecho = sigue
+    }
+    out.push("duraba ${al_segundo(ms_de(a.total))} s y quedan ${al_segundo(ms_de(a.total - quitado))} s en ${a.escenas.len()} escenas; se quitan ${al_segundo(ms_de(quitado))} s en $cortes trozos")
+    out
+}
+priv fn medio(ds: Vec<Dicha>, k: u64) -> u64 { (ds[k].de + ds[k].a) / 2 }
+/// Las palabras que van en lo quitado, juntas por motivo; sin ninguna, es silencio.
+priv fn por_que(a: Armado, ds: Vec<Dicha>, de: u64, hasta: u64) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < ds.len() {
+        if a.fuera[i].len() == 0 || medio(ds, i) < de || medio(ds, i) >= hasta { i += 1; continue }
+        let dicho = "${ds[i].t}"
+        let j = i + 1
+        while j < ds.len() && a.fuera[j] == a.fuera[i] && medio(ds, j) < hasta { dicho = "$dicho ${ds[j].t}"; j += 1 }
+        let uno = "${a.fuera[i]} «$dicho»"
+        out = if out.len() == 0 { uno } else { "$out; $uno" }
+        i = j
+    }
+    if out.len() == 0 { "silencio" } else { out }
+}
+
+/// Cada palabra de `frase` dura 250 ms y van seguidas desde `en`.
+priv fn de_corrido(frase: str, en: u64, mut out: Vec<Dicha>) {
+    let ps = palabras_de(frase)
+    for i in 0..ps.len() { out.push(Dicha { t: "${ps[i]}", de: en + i * 250, a: en + i * 250 + 250 }) }
+}
+/// Lo que `monta` promete de cualquier grabación: escenas en orden y sin pisarse, ninguna palabra que queda se corta, se
+/// repite ni se pierde, y ninguna quitada se cuela.
+priv fn armado_de(ds: Vec<Dicha>, dura: f64) -> Armado {
+    let a = match monta(ds, dura) { .Ok(v) => Armado { escenas: v.escenas.clone(), fuera: v.fuera.clone(), total: v.total }, .Err(_) => Armado { escenas: [], fuera: [], total: 0 } }
+    assert a.escenas.len() > 0
+    let p = Plan { estilo: "cobalto", palabras: "p.json", escenas: [] }
+    for i in 0..a.escenas.len() {
+        let e = a.escenas[i]
+        assert e.a > e.de && e.a <= a.total
+        if i > 0 { assert e.de >= a.escenas[i - 1].a }
+        p.escenas.push(Escena { pieza: "voz", toma: "t.mp4", desde: e.de.to_f32() / CUADROS.to_f32(), dura: (e.a - e.de).to_f32() / CUADROS.to_f32() })
+    }
+    let copia: Vec<Dicha> = []
+    for d in ds { copia.push(d.clone()) }
+    p.reparte(move copia)
+    let puestas: u64 = 0
+    for i in 0..p.escenas.len() {
+        assert p.escenas[i].horas.len() > 0
+        assert p.partidas(i).len() == 0
+        puestas += p.escenas[i].horas.len()
+    }
+    let quedan: u64 = 0
+    for i in 0..ds.len() {
+        if a.fuera[i].len() > 0 { continue }
+        quedan += 1
+        let veces: u64 = 0
+        for e in a.escenas { if ds[i].de >= ms_de(e.de) && ds[i].de < ms_de(e.a) { veces += 1 } }
+        assert veces == 1
+    }
+    assert puestas == quedan
+    a
+}
+priv fn mide(e: Tramo) -> f32 { (e.a - e.de).to_f32() / CUADROS.to_f32() }
+
+test "sin pausas se reparte en escenas de 1,2 a 5,5 s que cortan en los puntos" {
+    let ds = []
+    de_corrido("Esta es la primera idea que quiero contar hoy. Y esta es la segunda, que viene muy seguida de la otra. La tercera cierra todo lo que dije antes sin parar nunca de hablar.", 0, mut ds)
+    let a = armado_de(ds, 9.5)
+    assert a.escenas.len() >= 3
+    for e in a.escenas { assert mide(e) >= 1.2 && mide(e) <= 5.5 }
+    assert mide(a.escenas[0]) <= 3.0
+    // El primer corte cae en el punto de «hoy.», la palabra 9.
+    assert ms_de(a.escenas[0].a) <= 2250 && ms_de(a.escenas[0].a) + 33 > 2250
+    // Sin nada que quitar, las escenas van pegadas.
+    for i in 1..a.escenas.len() { assert a.escenas[i].de == a.escenas[i - 1].a }
+    let dicho = informe(a, ds)
+    assert dicho[dicho.len() - 1].contains("duraba 9,50 s")
+}
+test "una sola palabra, con silencio delante y detrás" {
+    let ds = dichas_de("Hola.", 3000, 3400)
+    let a = armado_de(ds, 6.0)
+    assert a.escenas.len() == 1 && mide(a.escenas[0]) >= 1.2 && mide(a.escenas[0]) <= 1.3
+    // 3000 ms menos el aire, hacia atrás hasta el cuadro.
+    assert ms_de(a.escenas[0].de) == 2867
+    let dicho = informe(a, ds)
+    assert dicho.len() == 3 && dicho[0].contains("silencio") && dicho[1].contains("silencio")
+    // Si la grabación no da para 1,2 s, la escena es la grabación entera.
+    let poco = armado_de(dichas_de("Ya.", 100, 400), 0.6)
+    assert poco.escenas.len() == 1 && poco.escenas[0].de == 0 && poco.escenas[0].a == 18
+}
+test "sin palabras, o con palabras de otra grabación, se dice qué pasa" {
+    let nada: Vec<Dicha> = []
+    assert monta(nada, 10.0) is .Err(_)
+    assert monta(dichas_de("tarde", 20000, 20300), 10.0) is .Err(_)
+    assert monta(dichas_de("eh", 100, 300), 1.0) is .Err(_)
+}
+test "con palabras que se pisan las escenas siguen midiendo de 1,2 a 5,5 s" {
+    let ds: Vec<Dicha> = []
+    for i in 0..60u64 { ds.push(Dicha { t: "sol", de: i * 200, a: i * 200 + 500 }) }
+    let .Ok(a) = monta(ds, 13.0) else { assert false; return }
+    assert a.escenas.len() >= 3
+    for e in a.escenas { assert mide(e) >= 1.2 && mide(e) <= 5.5 }
+}
+test "quitar una muletilla nunca deja un destello" {
+    // «Ya,» sola daría un trozo de 0,2 s antes de la muletilla.
+    let ds: Vec<Dicha> = [Dicha { t: "Ya,", de: 0, a: 100 }, Dicha { t: "mmm...", de: 200, a: 600 }]
+    de_corrido("vamos a ver cómo queda esto.", 600, mut ds)
+    let a = armado_de(ds, 3.0)
+    for e in a.escenas { assert e.a - e.de >= 9 }
+    assert a.fuera[1] == ""
+}
+test "una palabra de 3 s no se corta" {
+    let ds = dichas_de("Gooool.", 200, 3200)
+    de_corrido("Qué partido tan bueno vimos anoche en la casa.", 3200, mut ds)
+    let a = armado_de(ds, 6.0)
+    assert ms_de(a.escenas[0].a) + 33 >= 3200
+}
+test "lo que se quita sale en el informe con su motivo y no vuelve a las escenas" {
+    let ds = []
+    de_corrido("Para sembrar una mat", 500, mut ds)
+    de_corrido("para sembrar una mata de tomate, cava antes un hoyo hondo.", 2000, mut ds)
+    ds.push(Dicha { t: "Eh,", de: 6000, a: 6400 })
+    de_corrido("y riega sin parar hasta que la tierra quede bien mojada.", 7000, mut ds)
+    let a = armado_de(ds, 12.0)
+    let dicho = informe(a, ds)
+    let todo = ""
+    for x in dicho { todo = "$todo\n$x" }
+    assert todo.contains("toma repetida «Para sembrar una mat»")
+    assert todo.contains("muletilla «Eh,»")
+    assert todo.contains("duraba 12,00 s")
+    // La toma mala (de 0,5 a 1,7 s) no está en ninguna escena.
+    assert ms_de(a.escenas[0].de) >= 1700
+}
+test "el plan armado se lee como plan, con el encuadre alterno y las rutas como llegaron" {
+    let a = Armado { escenas: [Tramo { de: 11, a: 101 }, Tramo { de: 101, a: 190 }], fuera: [], total: 200 }
+    let s = plan_armado(a, "cobalto", "mis clips/\"a\".mp4", "p.json", false)
+    let leido = try { std.json.decode<Plan>(s)? } catch { _ => Plan { estilo: "", escenas: [] } }
+    assert leido.estilo == "cobalto" && leido.lugar == "abajo" && leido.subtitulo == "limpio" && leido.palabras == "p.json"
+    assert leido.escenas.len() == 2
+    assert leido.escenas[0].toma == "mis clips/\"a\".mp4" && leido.escenas[0].cerca == 1.0 && leido.escenas[1].cerca == 1.12
+    assert leido.escenas[0].desde == 11.0f32 / 30.0 && leido.escenas[1].dura == 89.0f32 / 30.0
+}
+priv fn dichas_de(t: str, de: u64, a: u64) -> Vec<Dicha> {
+    let out: Vec<Dicha> = [Dicha { t: "$t", de, a }]
+    out
+}

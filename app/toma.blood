@@ -1,0 +1,474 @@
+/// Las grabaciones que van debajo de la voz. Se leen por tramos: del archivo solo se guarda la tabla de cuadros, y en memoria
+/// nunca hay más imágenes que las pocas que el códec entrega en desorden. Los lectores son los de `motor/lee_*`.
+namespace corte
+
+priv const MICRO: f64 = 1000000.0
+/// Un índice más grande que esto no es de una grabación.
+priv const INDICE_MAXIMO: u64 = 268435456
+
+/// Lo que se sabe de una grabación sin decodificarla. Los tiempos son los de quien la mira: ya descuentan la lista de ediciones.
+pub struct Cinta {
+    pub ruta: str
+    /// Por qué no se puede usar. Vacío: sirve.
+    pub falla: str = ""
+    /// Los segundos que se pueden pedir.
+    pub dura: f64 = 0.0
+    /// Medidas con que está guardada y cuartos de vuelta a la derecha con que se ve.
+    pub ancho: u64 = 0
+    pub alto: u64 = 0
+    pub giro: u64 = 0
+    pub con_sonido: bool = false
+    matriz: str = "bt709"
+    lleno: bool = false
+    codec: u32 = 0
+    /// Cómo pasar a SDR sus imágenes, si vienen en HDR.
+    tonos: Option<kilat.gfx.Tonos> = .None
+    cabeza: Vec<u8> = []
+    /// Los cuadros como están en el archivo, en qué orden se ven, y el puesto de cada uno en ese orden.
+    cuadros: Vec<bloodstream.Mp4Sample> = []
+    orden: Vec<u64> = []
+    puesto: Vec<u64> = []
+    oido: Vec<u8> = []
+    paquetes: Vec<bloodstream.Mp4Sample> = []
+    /// En el panel no hay archivo: se dibuja con lo que va llegando (`copia.blood`). Una foto por décima, y la voz y la
+    /// marca de llegada por segundo.
+    copia: bool = false
+    fotos: Vec<Vec<u8>> = []
+    voces: Vec<Vec<f32>> = []
+    trajo: Vec<bool> = []
+}
+
+/// Hasta `n` bytes del archivo desde `en`. Se abre y se cierra cada vez: así no hay nada que recordar cerrar.
+priv fn pedazo(ruta: str, en: u64, n: u64) -> std.bytes.Bytes needs { std.sys.Fs } fails { std.sys.IoError } {
+    let b = std.bytes.Bytes.with_capacity(n)
+    let fd = std.sys.Fs.open(ruta, .Read)?
+    let leido = try std.sys.Fs.read_at(fd, en, n, mut b)
+    std.sys.Fs.close(move fd)?
+    let _ = leido?
+    b
+}
+/// Un número de `n` bytes, el mayor primero.
+priv fn grande(b: [u8], en: u64, n: u64) -> u64 {
+    let v: u64 = 0
+    for i in 0..n { v = v << 8 | b[en + i].to_u64() }
+    v
+}
+
+/// La caja `moov`, entera y con su cabecera, saltando por encima de las imágenes.
+priv fn indice_de(ruta: str, largo: u64) -> std.bytes.Bytes needs { std.sys.Fs } fails { leer.Mal, std.sys.IoError } {
+    let en: u64 = 0
+    while en + 16 <= largo {
+        let h = pedazo(ruta, en, 16)?
+        if h.len() < 16 { break }
+        let corto = grande(h.view_of(), 0, 4)
+        let n = if corto == 1 { grande(h.view_of(), 8, 8) } else if corto == 0 { largo - en } else { corto }
+        if n < 8 || n > largo - en { break }
+        if grande(h.view_of(), 4, 4) == 0x6D6F6F76 {
+            if n > INDICE_MAXIMO { break }
+            return pedazo(ruta, en, n)?
+        }
+        en += n
+    }
+    fail leer.Mal { que: "no es un MP4 o MOV, o quedó a medio grabar" }
+}
+
+/// Mira una grabación. Nunca falla: lo que esté mal queda dicho en `falla`.
+pub fn Cinta.abre(ruta: str) -> Cinta needs { std.sys.Fs } {
+    try { lee_cinta(ruta)? } catch {
+        leer.Mal { que } => Cinta { ruta: "$ruta", falla: "$que" }
+        std.sys.IoError { kind, path: _ } => Cinta { ruta: "$ruta", falla: if kind is .NotFound { "no existe el archivo" } else { "no se puede leer el archivo" } }
+    }
+}
+priv fn lee_cinta(ruta: str) -> Cinta needs { std.sys.Fs } fails { leer.Mal, std.sys.IoError } {
+    let largo = std.sys.Fs.stat(ruta)?.len
+    let caja = indice_de(ruta, largo)?
+    let datos = caja.view_of()
+    let (rc, vid, aud) = bloodstream.mp4_parse_tracks(datos)
+    if rc == bloodstream.DEMUX_ERR_UNSUPPORTED || (rc >= 0 && vid.codec_id != bloodstream.DEMUX_CODEC_H264 && vid.codec_id != bloodstream.DEMUX_CODEC_HEVC) { fail leer.Mal { que: "el video no es H.264 ni HEVC" } }
+    if rc < 0 { fail leer.Mal { que: "el archivo está dañado o no trae video" } }
+    let m = vid.more
+    if m.turn > 3 { fail leer.Mal { que: "viene en espejo o con un giro que no es de 90, 180 o 270 grados: expórtala derecha" } }
+    let cab = datos[vid.extra_start..vid.extra_start + vid.extra_len]
+    let curva = 0u32
+    if vid.codec_id == bloodstream.DEMUX_CODEC_HEVC { curva = leer.curva_hevc(cab, m.transfer, m.matrix, m.dolby_solo)? } else {
+        leer.revisa_h264(cab)?
+        if m.transfer == 16 || m.transfer == 18 { fail leer.Mal { que: "está en HDR dentro de H.264: grábala en HEVC o expórtala en SDR" } }
+    }
+    if m.edits > 1 || aud.more.edits > 1 { fail leer.Mal { que: "trae varios cortes o cambios de velocidad guardados dentro: expórtala como un solo video" } }
+    let escala = std.num.max(bloodstream.mp4_movie_scale(datos), 1)
+    let c = Cinta { ruta: "$ruta", ancho: vid.width, alto: vid.height, giro: m.turn, codec: vid.codec_id, lleno: m.full }
+    if curva != 0 { c.tonos = .Some(kilat.gfx.Tonos.de(curva)) }
+    // Sin color declarado se supone lo de siempre: 601 en videos pequeños y 709 en los demás.
+    let chico = std.num.min(vid.width, vid.height) < 720
+    c.matriz = if m.matrix == 9 || m.matrix == 10 { "bt2020nc" } else if m.matrix == 5 || m.matrix == 6 || (m.matrix != 1 && chico) { "smpte170m" } else { "bt709" }
+    c.cabeza.push_bytes(cab)
+    c.cuadros = muestras_de(datos, largo, vid, false, escala)?
+    if c.cuadros.len() == 0 { fail leer.Mal { que: "no trae cuadros" } }
+    c.ordena()
+    let n = c.cuadros.len()
+    let (primero, ultimo) = (c.visto(0).to_f64(), c.visto(n - 1).to_f64())
+    c.dura = (ultimo + (if n > 1 { (ultimo - primero) / (n - 1).to_f64() } else { MICRO / 30.0 })) / MICRO
+    if m.lasts > 0 { c.dura = std.f64.min(c.dura, (m.wait + m.lasts).to_f64() / escala.to_f64()) }
+    if aud.handler_type != 0 {
+        let sordo = leer.Mal { que: "su sonido no es AAC: expórtala con sonido AAC" }
+        if !aud.valid || aud.extra_len == 0 { fail sordo }
+        c.oido.push_bytes(datos[aud.extra_start..aud.extra_start + aud.extra_len])
+        let _ = try { korotkoff.aac.decoder(c.oido)? } catch { _ => fail sordo }
+        c.paquetes = muestras_de(datos, largo, aud, true, escala)?
+        c.con_sonido = c.paquetes.len() > 0
+    }
+    c
+}
+/// Las muestras de una pista, con sus tiempos contados desde el segundo cero de quien mira.
+priv fn muestras_de(datos: [u8], largo: u64, pista: bloodstream.Mp4TrackTables, sonido: bool, escala: u64) -> Vec<bloodstream.Mp4Sample> fails { leer.Mal } {
+    let v = Vec.with_capacity<bloodstream.Mp4Sample>(pista.sample_count)
+    let rc = bloodstream.mp4_index_track_samples(datos, largo, pista, sonido, mut v)
+    if rc == bloodstream.DEMUX_ERR_TRUNCATED { fail leer.Mal { que: "el archivo está cortado: faltan imágenes o sonido al final" } }
+    if rc < 0 { fail leer.Mal { que: "la tabla de cuadros está dañada" } }
+    let cero = bloodstream.ticks_to_us(pista.more.from, pista.timescale) - bloodstream.ticks_to_us(pista.more.wait.to_i64(), escala)
+    for i in 0..v.len() { v[i].pts_us -= cero }
+    v
+}
+
+fn Cinta.ordena(mut c: Cinta) {
+    let pares: Vec<(i64, u64)> = []
+    for i in 0..c.cuadros.len() { pares.push((c.cuadros[i].pts_us, i)) }
+    pares.sort_by { a, b => if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) } }
+    c.orden = []
+    c.puesto = Vec.filled<u64>(pares.len(), 0)
+    for k in 0..pares.len() { c.orden.push(pares[k].1); c.puesto[pares[k].1] = k }
+}
+/// Cuándo se ve el cuadro que va en el puesto `k`, en microsegundos.
+fn Cinta.visto(c: Cinta, k: u64) -> i64 { c.cuadros[c.orden[k]].pts_us }
+
+/// El puesto del cuadro más cercano al segundo `t`. Sirve para cualquier cantidad de cuadros por segundo, también si cambia.
+pub fn Cinta.cerca(c: Cinta, t: f64) -> u64 {
+    // Un sexto de milisegundo de más: los tiempos escritos en milésimas nunca caen justo a mitad de dos cuadros, donde el redondeo
+    // haría saltar la imagen de uno a otro.
+    let us = std.f64.round(std.f64.min(std.f64.max(t, 0.0), 1000000.0) * MICRO).to_i64() + 167
+    let (a, b) = (0u64, c.orden.len() - 1)
+    while a < b { let m = (a + b + 1) / 2; if c.visto(m) <= us { a = m } else { b = m - 1 } }
+    if a + 1 < c.orden.len() && c.visto(a + 1) - us < us - c.visto(a) { a + 1 } else { a }
+}
+/// El cuadro completo desde el que hay que empezar para llegar al del puesto `k`. Si se ve después que él, no sirve.
+fn Cinta.llave(c: Cinta, k: u64) -> u64 {
+    let j = c.orden[k]
+    while j > 0 && !(c.cuadros[j].flags & bloodstream.SAMPLE_FLAG_KEYFRAME != 0 && c.puesto[j] <= k) { j -= 1 }
+    j
+}
+
+/// Una imagen ya decodificada que espera su turno: brillo y después los dos planos de color. Si es HDR van en `hondos`, sin tocar.
+struct Imagen { puesto: u64, ancho: u64, alto: u64, lleno: bool, planos: Vec<u8> = [], bits: u64 = 8, hondos: Vec<u16> = [] }
+
+/// Un decodificador puesto en un punto de una cinta. Solo avanza.
+struct Rollo {
+    cinta: u64
+    h: h264.Decoder
+    x: hevcdec.Decoder
+    /// Lo próximo que entra al decodificador, y el último puesto que entregó.
+    sigue: u64
+    ultimo: u64 = 0
+    espera: Vec<Imagen> = []
+    acabo: bool = false
+    /// El cuadro del video que lo usó.
+    vez: u64 = 0
+}
+priv fn rollo_en(c: Cinta, cinta: u64, k: u64) -> Rollo needs { std.tasks.Tasks } fails { leer.Mal } {
+    let r = Rollo { cinta, h: h264.Decoder.new(), x: hevcdec.Decoder.new(), sigue: c.llave(k) }
+    if c.codec == bloodstream.DEMUX_CODEC_H264 { leer.configura(mut r.h, c.cabeza)? } else { leer.configura_hevc(mut r.x, c.cabeza)? }
+    r
+}
+/// ¿Llega al puesto `k` avanzando, sin que convenga más empezar en otro cuadro completo?
+fn Rollo.llega(r: Rollo, c: Cinta, k: u64) -> bool {
+    if k < r.ultimo || c.llave(k) > r.sigue { return false }
+    if c.orden[k] >= r.sigue { return true }
+    for p in r.espera { if p.puesto == k { return true } }
+    // HEVC entrega tarde: puede que ya entrara y aún no haya salido.
+    c.codec == bloodstream.DEMUX_CODEC_HEVC && k > r.ultimo
+}
+/// Avanza hasta tener el cuadro `k` y dice en qué lugar de `espera` quedó. Lo de antes de `k` se suelta.
+fn Rollo.trae(mut r: Rollo, c: Cinta, k: u64) -> u64 needs { std.sys.Fs, std.tasks.Tasks } fails { leer.Mal, std.sys.IoError } {
+    r.espera.retain { p => p.puesto >= k }
+    while true {
+        for i in 0..r.espera.len() { if r.espera[i].puesto == k { r.ultimo = k; return i } }
+        if r.sigue < c.cuadros.len() { r.come(c, k)?; continue }
+        if r.acabo || c.codec == bloodstream.DEMUX_CODEC_H264 { break }
+        let antes = r.espera.len()
+        try { r.x.finish()? } catch { hevcdec.Error { reason } => fail leer.Mal { que: "«${c.ruta}»: HEVC, final: $reason" } }
+        r.recoge(c, k)
+        r.acabo = r.espera.len() == antes
+    }
+    fail leer.Mal { que: "«${c.ruta}»: no se pudo leer la imagen del segundo ${escribe(c.visto(k).to_f64() / MICRO, 2)}" }
+}
+/// Decodifica un cuadro más y guarda lo que salga desde el puesto `k`.
+fn Rollo.come(mut r: Rollo, c: Cinta, k: u64) needs { std.sys.Fs, std.tasks.Tasks } fails { leer.Mal, std.sys.IoError } {
+    let i = r.sigue
+    let m = c.cuadros[i]
+    let datos = pedazo(c.ruta, m.offset, m.size.to_u64())?
+    r.sigue += 1
+    if c.codec == bloodstream.DEMUX_CODEC_HEVC { leer.cuadro_hevc(mut r.x, datos.view_of(), i)?; r.recoge(c, k); return }
+    // De lo que solo se pasa por encima, lo que ningún otro cuadro mira se salta: el resto sale exactamente igual.
+    r.h.set_skip_non_reference(c.puesto[i] < k)
+    let hay = try { r.h.decode(datos.view_of())? } catch { _ => fail leer.Mal { que: "«${c.ruta}» está dañada cerca del segundo ${escribe(m.pts_us.to_f64() / MICRO, 2)}" } }
+    if !hay || c.puesto[i] < k { return }
+    let (w, h) = (r.h.width(), r.h.height())
+    let q = Imagen { puesto: c.puesto[i], ancho: w, alto: h, lleno: c.lleno, planos: Vec.zeroed_u8(w * h * 3 / 2) }
+    copia(mut q.planos, 0, r.h.y(), r.h.y_stride(), w, h)
+    copia(mut q.planos, w * h, r.h.u(), r.h.chroma_stride(), w / 2, h / 2)
+    copia(mut q.planos, w * h * 5 / 4, r.h.v(), r.h.chroma_stride(), w / 2, h / 2)
+    r.espera.push(move q)
+}
+priv fn copia(mut a: Vec<u8>, en: u64, de: [u8], paso: u64, w: u64, h: u64) {
+    let v = a.view_of_mut()
+    for y in 0..h { let _ = std.slice.copy_bytes(mut v[en + y * w..en + y * w + w], de[y * paso..y * paso + w]) }
+}
+fn Rollo.recoge(mut r: Rollo, c: Cinta, k: u64) {
+    while r.x.take() is .Some(p) {
+        let puesto = c.puesto[p.tag]
+        if puesto >= k {
+            let q = Imagen { puesto, ancho: p.width, alto: p.height, lleno: c.lleno || p.full_range, bits: p.bits }
+            if c.tonos is .Some(_) { q.hondos = p.take_wide() } else { q.planos = p.take_8bit() }
+            r.espera.push(move q)
+        }
+        r.x.reuse(move p)
+    }
+}
+
+/// Los decodificadores en marcha: uno por escena a la vista, o sea dos como mucho y solo en una transición.
+pub struct Rollos { rollos: Vec<Rollo> = [], vez: u64 = 0 }
+
+/// Lo que se llama entre dibujar un cuadro y pintarlo: decodifica las imágenes que pidió (`Lienzo.grabacion`) y suelta lo que ya no se usa.
+pub fn Rollos.pon(mut rs: Rollos, mut l: Lienzo) needs { std.sys.Fs, std.tasks.Tasks } fails { leer.Mal, std.sys.IoError } {
+    rs.vez += 1
+    for i in 0..l.pedidos.len() {
+        let p = l.pedidos[i]
+        let j = rs.sirve(l.cintas[p.cinta], p.cinta, p.puesto)?
+        rs.rollos[j].vez = rs.vez
+        // El mismo número siempre es la misma imagen: si ya está puesta, no se toca.
+        let numero = (p.cinta + 1) << 40 | p.puesto
+        if l.r.version_of(p.foto) == numero { continue }
+        let q = rs.rollos[j].trae(l.cintas[p.cinta], p.puesto)?
+        let m = rs.rollos[j].espera[q]
+        if m.ancho != l.cintas[p.cinta].ancho || m.alto != l.cintas[p.cinta].alto { fail leer.Mal { que: "«${l.cintas[p.cinta].ruta}»: la imagen no mide lo que dice el archivo" } }
+        let (w, h) = (m.ancho.to_u32(), m.alto.to_u32())
+        let px = if l.cintas[p.cinta].tonos is .Some(t) { kilat.gfx.from_hdr(m.hondos, w, h, m.bits, m.lleno, t) } else { kilat.gfx.from_i420(m.planos, w, h, l.cintas[p.cinta].matriz, m.lleno) }
+        l.r.set_film(p.foto, kilat.gfx.Image { w, h, px: move px }, numero, true)
+    }
+    let vez = rs.vez
+    rs.rollos.retain { r => r.vez == vez }
+}
+/// El rollo libre que llega a ese cuadro avanzando menos; si no hay, uno nuevo.
+fn Rollos.sirve(mut rs: Rollos, c: Cinta, cinta: u64, k: u64) -> u64 needs { std.tasks.Tasks } fails { leer.Mal } {
+    let mejor: Option<u64> = .None
+    for j in 0..rs.rollos.len() {
+        if rs.rollos[j].cinta != cinta || rs.rollos[j].vez == rs.vez || !rs.rollos[j].llega(c, k) { continue }
+        let gana = if mejor is .Some(m) { rs.rollos[j].ultimo > rs.rollos[m].ultimo } else { true }
+        if gana { mejor = .Some(j) }
+    }
+    if mejor is .Some(j) { return j }
+    rs.rollos.push(rollo_en(c, cinta, k)?)
+    rs.rollos.len() - 1
+}
+
+/// Lo que se oye: `n` muestras mono a 48 kHz desde el segundo `desde`. Fuera de la grabación hay silencio.
+pub fn Cinta.oye(c: Cinta, desde: f64, n: u64) -> Vec<f32> needs { std.sys.Fs } fails { leer.Mal, std.sys.IoError } {
+    let sordo = leer.Mal { que: "«${c.ruta}»: su sonido está dañado" }
+    if !c.con_sonido { return Vec.filled<f32>(n, 0.0) }
+    let d = try { korotkoff.aac.decoder(c.oido)? } catch { _ => fail sordo }
+    let _ = d.look(pedazo(c.ruta, c.paquetes[0].offset, c.paquetes[0].size.to_u64())?.view_of())
+    // Cada paquete se apoya en el anterior, y las voces altas de HE-AAC en unos cuantos: se empieza 0,15 s antes.
+    let (a, z) = (((desde - 0.15) * MICRO).to_i64(), ((desde + n.to_f64() / 48000.0 + 0.05) * MICRO).to_i64())
+    let j: u64 = 0
+    while j + 1 < c.paquetes.len() && c.paquetes[j + 1].pts_us <= a { j += 1 }
+    let cero = c.paquetes[j].pts_us.to_f64() / MICRO
+    let (hz, canales) = (d.info.format.rate.to_u64(), d.info.format.channels.to_u64())
+    let uno: Vec<f32> = []
+    let leidos: u64 = 0
+    while j < c.paquetes.len() && c.paquetes[j].pts_us <= z {
+        let onda: Vec<f32> = []
+        let _ = d.feed(pedazo(c.ruta, c.paquetes[j].offset, c.paquetes[j].size.to_u64())?.view_of(), mut onda)
+        let nuevo = Vec.with_capacity<f32>(onda.len() / canales)
+        let i: u64 = 0
+        while i + canales <= onda.len() {
+            let s: f32 = 0.0
+            for q in 0..canales { s += onda[i + q] }
+            nuevo.push(s / canales.to_f32())
+            i += canales
+        }
+        sonido.empalma(mut uno, nuevo, std.f64.round((c.paquetes[j].pts_us.to_f64() / MICRO - cero) * hz.to_f64()).to_u64(), hz)
+        j += 1
+        leidos += 1
+    }
+    if d.bad * 10 > leidos { fail sordo }
+    sonido.remuestrea(uno, hz, (desde - cero) * hz.to_f64(), n)
+}
+
+/// Las grabaciones que nombra el plan, cada una abierta una vez.
+pub fn cintas_de(p: Plan) -> Vec<Cinta> needs { std.sys.Fs } {
+    let out: Vec<Cinta> = []
+    for e in p.escenas {
+        if e.toma.len() == 0 || cinta_en(out, e.toma) is .Some(_) { continue }
+        out.push(Cinta.abre(e.toma))
+    }
+    out
+}
+pub fn cinta_en(v: Vec<Cinta>, ruta: str) -> Option<u64> {
+    for i in 0..v.len() { if v[i].ruta == ruta { return .Some(i) } }
+    .None
+}
+
+/// La voz de todo el video, de `largo` muestras: cada escena trae su trozo y cada grabación se nivela entera, para que un corte
+/// no cambie el volumen. Vacía si ninguna escena trae sonido.
+pub fn voz_grabada(p: Plan, cintas: Vec<Cinta>, largo: u64) -> Vec<f32> needs { std.sys.Fs } fails { leer.Mal, std.sys.IoError } {
+    let todo: Vec<f32> = []
+    for c in cintas {
+        if !c.con_sonido { continue }
+        let v = Vec.filled<f32>(largo, 0.0)
+        let desde: f32 = 0.0
+        for e in p.escenas {
+            let (a, b) = (muestra_en(desde), muestra_en(desde + e.dura))
+            // Medio cruce de más por cada lado, para fundirse con lo de al lado.
+            if e.toma == c.ruta { sonido.coloca(mut v, c.oye(e.desde.to_f64() - sonido.CRUCE.to_f64() / 96000.0, b - a + sonido.CRUCE)?, a) }
+            desde += e.dura
+        }
+        sonido.nivela(mut v)
+        if todo.len() == 0 { todo = move v } else { for i in 0..largo { todo[i] += v[i] } }
+    }
+    todo
+}
+priv fn muestra_en(t: f32) -> u64 { std.f64.round(t.to_f64() * 48000.0).to_u64() }
+
+/// Una cinta de mentira con estos tiempos, en milésimas y en el orden del archivo. `llaves` son los cuadros completos.
+priv fn cinta_de_prueba(ms: Vec<i64>, llaves: Vec<u64>) -> Cinta {
+    let c = Cinta { ruta: "prueba" }
+    for i in 0..ms.len() {
+        let flags = if llaves.contains(i) { bloodstream.SAMPLE_FLAG_KEYFRAME } else { 0u32 }
+        c.cuadros.push(bloodstream.Mp4Sample { offset: 0, size: 0u32, flags, pts_us: ms[i] * 1000, dts_us: 0i64 })
+    }
+    c.ordena()
+    c
+}
+test "el cuadro más cercano se encuentra aunque el archivo los guarde en desorden" {
+    // I P B B, como los guarda cualquier celular.
+    let c = cinta_de_prueba([0i64, 120, 40, 80, 240, 160, 200], [0])
+    assert c.cerca(0.0) == 0 && c.cerca(0.05) == 1 && c.cerca(0.061) == 2 && c.cerca(0.12) == 3
+    assert c.orden[c.cerca(0.12)] == 1 && c.orden[c.cerca(0.04)] == 2
+    // Antes del primero y después del último se queda en la orilla.
+    assert c.cerca(-3.0) == 0 && c.cerca(99.0) == 6
+}
+test "a 60, 25 y 24 cuadros por segundo no se repite ni se salta de más" {
+    for fps in [60u64, 30, 25, 24] {
+        let ms: Vec<i64> = []
+        for i in 0..fps * 4 { ms.push((i * 1000 / fps).to_i64()) }
+        let c = cinta_de_prueba(ms, [0])
+        for i in 0..100u64 {
+            let t = 0.517 + i.to_f64() / 30.0
+            let k = c.cerca(t)
+            // Nunca más lejos que medio cuadro (y el milisegundo que pierde esta prueba al redondear).
+            assert std.f64.abs(c.visto(k).to_f64() / 1000000.0 - t) <= 0.5 / fps.to_f64() + 0.0012
+        }
+    }
+}
+test "se empieza en el cuadro completo que se ve antes, no en uno que se ve después" {
+    // El segundo cuadro completo (260) va en el archivo antes que dos que se ven primero.
+    let c = cinta_de_prueba([0i64, 120, 40, 80, 260, 160, 200, 300], [0, 4])
+    assert c.llave(c.cerca(0.2)) == 0
+    assert c.llave(c.cerca(0.26)) == 4 && c.llave(c.cerca(0.3)) == 4
+    assert c.llave(0) == 0
+}
+
+/// Un MP4 de verdad, hecho con nuestro codificador: `n` cuadros lisos a `fps`, cada uno más claro que el anterior, y un clic por segundo.
+priv fn mp4_de_prueba(n: u64, fps: u64) -> Vec<u8> needs { std.tasks.Tasks } {
+    let (w, h): (u64, u64) = (96, 160)
+    let coder = kilat.h264.Coder.new(96, 160, fps, 1, kilat.h264.Taste { crf: 14.0 })
+    let (tiras, nuevos): (Vec<u8>, Vec<bool>) = ([], [])
+    for i in 0..n {
+        let planos: Vec<u8> = Vec.filled<u8>(w * h * 3 / 2, 128)
+        // La mitad de arriba dice el cuadro; la de abajo es negra, para saber si está de cabeza.
+        for j in 0..w * h { planos[j] = if j < w * h / 2 { (40 + i * 2).to_u8() } else { 16 } }
+        if i % 20 == 0 { coder.restart() }
+        coder.add(planos, nuevos, mut tiras)
+    }
+    let largo = n * 48000 / fps
+    let onda = kilat.sound.Wave.still(largo)
+    // Un golpe seco en cada segundo entero.
+    let s: u64 = 1
+    while s * 48000 + 480 < largo { for i in 0..480u64 { let x = 0.5 * std.f32.sin(i.to_f32() * 0.4) * (1.0 - i.to_f32() / 480.0); onda.l[s * 48000 + i] = x; onda.r[s * 48000 + i] = x }; s += 1 }
+    let (aac, _) = onda.aac()
+    let pista = kilat.h264.sound_file(aac, largo)
+    let film = kilat.h264.Film.new(96, 160, fps, 1)
+    film.add(tiras)
+    let .Some(out) = film.head(pista) else { return [] }
+    film.body(tiras, pista, mut out)
+    film.tail(pista, mut out)
+    out
+}
+/// El brillo de la mitad de arriba de una imagen.
+priv fn brillo(m: Imagen) -> u64 { m.planos[m.ancho * (m.alto / 4) + m.ancho / 2].to_u64() }
+
+test "de un MP4 sale el cuadro pedido, hacia delante y de un salto, y la voz cae en su segundo" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.test.TempDir.with_prefix("toma")?
+        defer std.test.TempDir.close_quiet(move dir)
+        let ruta = dir.join("a.mp4")?
+        std.sys.Fs.write(ruta, mp4_de_prueba(90, 30))?
+        let c = Cinta.abre(ruta)
+        assert c.falla == ""
+        assert c.ancho == 96 && c.alto == 160 && c.giro == 0 && c.con_sonido
+        assert std.f64.abs(c.dura - 3.0) < 0.001
+        // Seguidos desde el medio: empieza en el cuadro completo del 40 y avanza.
+        let r = rollo_en(c, 0, 50)?
+        assert r.sigue == 40
+        for k in 50..70u64 {
+            let q = r.trae(c, k)?
+            let v = brillo(r.espera[q])
+            assert v + 1 >= 40 + k * 2 && v <= 41 + k * 2
+            assert r.espera.len() == 1
+        }
+        // Atrás no se puede volver; adelante, solo si no conviene saltar al siguiente cuadro completo.
+        assert !r.llega(c, 30) && r.llega(c, 75) && !r.llega(c, 85)
+        // La voz: el clic del segundo 2 cae en la muestra 48000 si se pide desde el segundo 1.
+        let v = c.oye(1.0, 60000)?
+        assert v.len() == 60000
+        let primera: u64 = 100
+        while primera < v.len() && std.f32.abs(v[primera]) < 0.1 { primera += 1 }
+        // El del segundo 1 suena al empezar; el otro, después de un segundo callado.
+        assert primera < 1000
+        primera = 24000
+        while primera < v.len() && std.f32.abs(v[primera]) < 0.1 { primera += 1 }
+        assert primera >= 47990 && primera <= 48010
+    }
+}
+test "el giro se lee de la cabecera, y un espejo, un archivo cortado o uno que no es video se dicen claro" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.test.TempDir.with_prefix("toma")?
+        defer std.test.TempDir.close_quiet(move dir)
+        let ruta = dir.join("a.mp4")?
+        let sano = mp4_de_prueba(20, 30)
+        let b = sano.clone()
+        // La matriz de `tkhd` va 40 bytes después de su nombre y versión.
+        let en: u64 = 0
+        while !(b[en] == 116 && b[en + 1] == 107 && b[en + 2] == 104 && b[en + 3] == 100) { en += 1 }
+        let m = en + 4 + 40
+        for (giro, a, bb, cc, d) in [(1u64, 0i64, 1i64, -1i64, 0i64), (2, -1, 0, 0, -1), (3, 0, -1, 1, 0), (9, -1, 0, 0, 1)] {
+            for (sitio, x) in [(0u64, a), (4, bb), (12, cc), (16, d)] {
+                b[m + sitio] = if x < 0 { 255 } else { 0 }
+                b[m + sitio + 1] = if x < 0 { 255 } else if x > 0 { 1 } else { 0 }
+            }
+            std.sys.Fs.write(ruta, b.clone())?
+            let c = Cinta.abre(ruta)
+            if giro == 9 { assert c.falla.contains("espejo") } else { assert c.falla == "" && c.giro == giro }
+        }
+        // Con otro nombre donde dice `mp4a`, el sonido ya no es AAC: no se puede hacer pasar por una grabación muda.
+        let otro = sano.clone()
+        for i in 0..otro.len() - 4 { if otro[i] == 109 && otro[i + 1] == 112 && otro[i + 2] == 52 && otro[i + 3] == 97 { otro[i] = 115 } }
+        std.sys.Fs.write(ruta, otro)?
+        assert Cinta.abre(ruta).falla.contains("no es AAC")
+        sano.truncate(sano.len() - 200)
+        std.sys.Fs.write(ruta, sano)?
+        assert Cinta.abre(ruta).falla.contains("cortado")
+        std.sys.Fs.write(ruta, std.bytes.of_str("esto no es un video, es una nota"))?
+        assert Cinta.abre(ruta).falla.contains("no es un MP4")
+        assert Cinta.abre("$ruta-no").falla == "no existe el archivo"
+    }
+}

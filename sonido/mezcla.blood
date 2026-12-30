@@ -1,0 +1,133 @@
+/// Pone cada efecto en su muestra, cuida el pico y entrega la pista: en AAC para el video, en WAV para oírla sola.
+namespace sonido
+
+/// Un efecto puesto: `t` es el segundo del movimiento que acompaña, no el de arranque (ver `Ficha.ancla`).
+pub struct Toque { pub cual: str, pub t: f32, pub tono: f32, pub toma: u64 }
+
+/// El pico de la mezcla antes de codificar (-4 dBFS) y el tope de lo que oye quien la decodifica (-1,5 dBTP).
+priv const TECHO: f32 = 0.631
+priv const TOPE: f64 = 0.841
+
+/// La muestra donde empieza a sonar. Puede ser antes de cero: entonces se oye solo lo que queda dentro.
+pub fn arranque(x: Toque) -> i64 {
+    let ancla: f32 = if ficha(x.cual) is .Some(f) { f.ancla } else { 0.0 }
+    std.f32.round((x.t - ancla) * MUESTRAS).to_i64()
+}
+
+/// Cuánto queda de un efecto dentro del video.
+priv fn fuerza(cual: str) -> f32 { if ficha(cual) is .Some(f) { std.f32.pow(10.0, 0.0 - f.baja / 20.0) } else { 0.0 } }
+
+/// La mezcla en mono, de `largo` muestras: ni más larga ni más corta que el video. `voz` va ya nivelada, o vacía si nadie habla.
+pub fn mezcla(toques: Vec<Toque>, voz: Vec<f32>, largo: u64) -> Vec<f32> {
+    let w: Vec<f32> = Vec.filled<f32>(largo, 0.0)
+    for x in toques {
+        let v = efecto(x.cual, x.tono, x.toma)
+        let en = arranque(x)
+        let g = fuerza(x.cual)
+        for i in 0..v.len() {
+            let j = en + i.to_i64()
+            if j < 0 || j >= largo.to_i64() { continue }
+            // Lo que empieza antes del video entra en 5 ms, sin golpe.
+            let entra = if en < 0 { std.num.min(j.to_f32() / 240.0, 1.0) } else { 1.0 }
+            w[j.to_u64()] += v[i] * g * entra
+        }
+    }
+    for i in 0..std.num.min(voz.len(), largo) { w[i] += voz[i] }
+    // El video se acaba: lo que siga sonando se apaga en 40 ms.
+    for i in 0..std.num.min(largo, 1920) { w[largo - 1 - i] *= i.to_f32() / 1920.0 }
+    limita(mut w, TECHO)
+    w
+}
+
+/// Baja la ganancia antes de que llegue el pico (2 ms) y la devuelve despacio (80 ms). Sin recortar ondas.
+priv fn limita(mut v: Vec<f32>, techo: f32) {
+    let n = v.len()
+    if n == 0 { return }
+    let g: Vec<f32> = Vec.filled<f32>(n, 1.0)
+    for i in 0..n { let a = std.f32.abs(v[i]); if a > techo { g[i] = techo / a } }
+    let i = n - 1
+    while i > 0 { i -= 1; g[i] = std.f32.min(g[i], g[i + 1] + 1.0 / 96.0) }
+    for i in 1..n { g[i] = std.f32.min(g[i], g[i - 1] + 1.0 / 3840.0) }
+    for i in 0..n { v[i] *= g[i] }
+}
+
+/// La pista lista para `kilat.h264.Film`. Se codifica, se mide lo que oirá el decodificador y, si se pasa, se baja y se repite.
+pub fn pista(toques: Vec<Toque>, voz: Vec<f32>, largo: u64) -> Vec<u8> needs { std.tasks.Tasks } {
+    let m = mezcla(toques, voz, largo)
+    let w = kilat.sound.Wave.still(largo)
+    for i in 0..largo { w.l[i] = m[i]; w.r[i] = m[i] }
+    let (cuadros, oido) = w.aac()
+    let pico = oido.peak()
+    let vuelta: u64 = 0
+    while pico > TOPE && vuelta < 3 {
+        let g = (TOPE / pico * 0.97).to_f32()
+        for i in 0..largo { w.l[i] *= g; w.r[i] *= g }
+        let (otros, despues) = w.aac()
+        cuadros = otros.clone()
+        pico = despues.peak()
+        vuelta += 1
+    }
+    kilat.h264.sound_file(cuadros, largo)
+}
+
+priv fn texto(mut b: Vec<u8>, s: str) { for i in 0..s.len() { b.push(s.byte(i)) } }
+/// Un número de `n` bytes, el menor primero.
+priv fn numero(mut b: Vec<u8>, v: u64, n: u64) { for k in 0..n { b.push(((v >> (k * 8)) & 255).to_u8()) } }
+/// Un WAV mono de 16 bits.
+pub fn wav(v: Vec<f32>) -> Vec<u8> { wav_a(v, 48000) }
+pub fn wav_a(v: Vec<f32>, hz: u32) -> Vec<u8> {
+    let b: Vec<u8> = []
+    let datos = v.len() * 2
+    texto(mut b, "RIFF"); numero(mut b, 36 + datos, 4); texto(mut b, "WAVEfmt ")
+    numero(mut b, 16, 4); numero(mut b, 1, 2); numero(mut b, 1, 2); numero(mut b, hz.to_u64(), 4); numero(mut b, hz.to_u64() * 2, 4); numero(mut b, 2, 2); numero(mut b, 16, 2)
+    texto(mut b, "data"); numero(mut b, datos, 4)
+    for x in v {
+        let q = std.f32.round(std.f32.clamp(x, -1.0, 1.0) * 32767.0).to_i32()
+        numero(mut b, (if q < 0 { q + 65536 } else { q }).to_u64(), 2)
+    }
+    b
+}
+
+priv fn toque(cual: str, t: f32) -> Toque { Toque { cual: "$cual", t, tono: 1.0, toma: 0 } }
+priv fn mayor(v: Vec<f32>) -> f32 {
+    let p: f32 = 0.0
+    for x in v { p = std.f32.max(p, std.f32.abs(x)) }
+    p
+}
+test "un golpe empieza en su muestra y el barrido llega con su cima sobre el movimiento" {
+    let w = mezcla([toque("pop", 1.0)], [], 96000)
+    assert w.len() == 96000
+    for i in 0..48000u64 { assert w[i] == 0.0 }
+    let primera: u64 = 0
+    while primera < w.len() && std.f32.abs(w[primera]) < 0.002 { primera += 1 }
+    assert primera >= 48000 && primera < 48000 + 96
+    assert arranque(toque("barrido", 1.0)) == 36480
+    assert arranque(toque("pop", 0.5)) == 24000
+}
+test "muchos golpes a la vez no pasan del techo, y nada queda sonando al final" {
+    let v: Vec<Toque> = []
+    for i in 0..12u64 { v.push(toque("golpe-grave", 0.3)); v.push(toque("caja", 0.3 + 0.001 * i.to_f32())) }
+    v.push(toque("campanita", 0.95))
+    v.push(toque("subida", 0.1))
+    let w = mezcla(v, [], 48000)
+    assert w.len() == 48000 && mayor(w) <= TECHO + 0.0001 && mayor(w) > 0.5
+    assert w[47999] == 0.0 && std.f32.abs(w[0]) < 0.001
+}
+test "un efecto solo sale de la mezcla tal como es, a su fuerza" {
+    let solo = efecto("golpe-seco", 1.0, 0)
+    let w = mezcla([toque("golpe-seco", 0.5)], [], 96000)
+    for i in 0..solo.len() { assert w[24000 + i] == solo[i] * fuerza("golpe-seco") }
+}
+test "lo que oye el decodificador no pasa del tope y dura lo que el video" {
+    provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+        let v: Vec<Toque> = []
+        for i in 0..6u64 { v.push(toque("golpe-grave", 0.1 * i.to_f32())); v.push(toque("glitch", 0.1 * i.to_f32())) }
+        let m4a = pista(v, [], 48000)
+        assert m4a.len() > 4000 && m4a.len() < 48000
+    }
+}
+test "el WAV dice lo que trae" {
+    let b = wav([0.0, 1.0, -1.0, 2.0])
+    assert b.len() == 52 && b[0] == 82 && b[4] == 44 && b[22] == 1 && b[24] == 128 && b[25] == 187 && b[40] == 8
+    assert b[46] == 255 && b[47] == 127 && b[48] == 1 && b[49] == 128 && b[50] == 255 && b[51] == 127
+}

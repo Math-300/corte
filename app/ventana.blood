@@ -1,0 +1,63 @@
+/// Lo que el panel necesita del motor cuando no hay discos ni archivos: abrir con las fuentes ya en memoria y pintar un cuadro suelto.
+namespace corte
+
+priv fn letra_de(bytes: [u8]) -> Letra fails { kilat.font.Error } {
+    let copia: Vec<u8> = []
+    for b in bytes { copia.push(b) }
+    let fuente = kilat.font.Font.parse(move copia, 0)?
+    let unidades = fuente.info().units
+    Letra { fuente, unidades, caras: [] }
+}
+
+pub fn Lienzo.con(grotesca: [u8], serifa: [u8]) -> Option<Lienzo> {
+    let fuentes: Vec<Letra> = []
+    fuentes.push(try { letra_de(grotesca)? } catch { _ => { return .None } })
+    fuentes.push(try { letra_de(serifa)? } catch { _ => { return .None } })
+    .Some(Lienzo.nuevo(fuentes))
+}
+
+/// El mismo dibujo con otra medida.
+fn a_escala(op: kilat.gfx.Op, k: kilat.geom.Mat) -> kilat.gfx.Op {
+    match op {
+        .Fill { path, even_odd, mat, paint, blend, boxed } => .Fill { path: path.clone(), even_odd, mat: k.mul(mat), paint: paint.clone(), blend, boxed }
+        .Line { path, stroke, mat, paint, blend, boxed } => .Line { path: path.clone(), stroke: stroke.clone(), mat: k.mul(mat), paint: paint.clone(), blend, boxed }
+        .Box { rect, mat, paint } => .Box { rect, mat: k.mul(mat), paint: paint.clone() }
+        .Ring { outer, inner, mat, paint } => .Ring { outer, inner, mat: k.mul(mat), paint: paint.clone() }
+        .Text { glyphs, scale, mat, paint } => .Text { glyphs: glyphs.clone(), scale, mat: k.mul(mat), paint: paint.clone() }
+        .Picture { image, sx, sy, sw, sh, to, smooth, alpha, mat, blend, hard } => .Picture { image, sx, sy, sw, sh, to, smooth, alpha, mat: k.mul(mat), blend, hard }
+        .Shadow { rect, hole, sigma, inset, color, mat } => .Shadow { rect, hole, sigma, inset, color, mat: k.mul(mat) }
+        .Clip { path, even_odd, mat, crisp } => .Clip { path: path.clone(), even_odd, mat: k.mul(mat), crisp }
+        .ClipBox { rect, mat, drawn } => .ClipBox { rect, mat: k.mul(mat), drawn }
+        .Push { layer } => .Push { layer: layer.clone() }
+        .Pop => .Pop
+    }
+}
+
+/// El cuadro del segundo `t` en RGBA, de `w` por `h`. Un plan sin escenas o con un estilo que no existe no pinta nada.
+pub fn Plan.pixeles(p: Plan, mut l: Lienzo, t: f32, w: u32, h: u32, mut px: Vec<u8>) -> bool needs { std.tasks.Tasks } {
+    if p.escenas.len() == 0 { return false }
+    let .Some(est) = estilo(p.estilo) else { return false }
+    l.faltan = []
+    p.cuadro(mut l, est, t)
+    l.pon_copia()
+    let k = kilat.geom.Mat.scale(w.to_f32() / ANCHO, h.to_f32() / ALTO)
+    let s = kilat.gfx.Scene.new()
+    for op in l.s.ops { s.ops.push(a_escala(op, k)) }
+    l.r.render(s, w, h, est.base.suelo, mut px)
+    true
+}
+
+/// Cuántos signos se miden de antemano: todo el español y sus vecinos.
+pub const SIGNOS: u64 = 384
+
+/// Lo que avanza cada signo de la grotesca, en partes del tamaño, en tres grosores seguidos: 400, 500 y 600.
+pub fn Lienzo.avances(mut l: Lienzo) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for g in [400.0f32, 500.0, 600.0] { l.fuentes[0].avances(g, mut out) }
+    out
+}
+fn Letra.avances(mut l: Letra, grosor: f32, mut out: Vec<f32>) {
+    // El navegador dibuja la letra pequeña con el corte óptico de su tamaño, más ancho que el de titulares.
+    let corte_chico = l.fuente.at([kilat.font.Coord { tag: "wght", value: grosor }, kilat.font.Coord { tag: "wdth", value: 100.0 }, kilat.font.Coord { tag: "opsz", value: 12.0 }])
+    for q in 0..SIGNOS { out.push(l.fuente.advance_of(mut corte_chico, q.to_u32())) }
+}

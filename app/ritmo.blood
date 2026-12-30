@@ -1,0 +1,50 @@
+/// Curvas de movimiento. Todas son funciones puras del tiempo en segundos: cualquier cuadro se puede dibujar solo, sin los anteriores.
+namespace corte
+
+/// Avance de 0 a 1 entre los segundos `a` y `b`.
+pub fn tramo(t: f32, a: f32, b: f32) -> f32 { std.num.clamp((t - a) / (b - a), 0.0, 1.0) }
+
+pub fn mezcla(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+/// Arranca rápido y frena largo.
+pub fn frena(x: f32) -> f32 { let u = 1.0 - x; 1.0 - u * u * u * u }
+
+/// Suave en los dos extremos.
+pub fn suave(x: f32) -> f32 { if x < 0.5 { 8.0 * x * x * x * x } else { let u = 1.0 - x; 1.0 - 8.0 * u * u * u * u } }
+
+/// Resorte que va de 0 a 1. `hz` es la rapidez y `freno` (menor que 1) cuánto rebota: 0.5 rebota, 0.9 casi nada.
+pub fn resorte(t: f32, hz: f32, freno: f32) -> f32 {
+    if t <= 0.0 { return 0.0 }
+    let w = hz * 6.2831853
+    let wd = w * std.f32.sqrt(1.0 - freno * freno)
+    1.0 - std.f32.exp(0.0 - freno * w * t) * (std.f32.cos(wd * t) + freno * w / wd * std.f32.sin(wd * t))
+}
+
+/// Cuándo se ve llegar al resorte (90 % del camino): ahí suena lo que cae.
+pub fn aterriza(hz: f32, freno: f32) -> f32 {
+    let t: f32 = 0.0
+    while t < 2.0 && resorte(t, hz, freno) < 0.9 { t += 1.0 / 240.0 }
+    t
+}
+
+test "las curvas empiezan en 0 y terminan en 1" {
+    assert frena(0.0) == 0.0
+    assert frena(1.0) == 1.0
+    assert suave(0.0) == 0.0
+    assert suave(1.0) == 1.0
+    assert tramo(5.0, 1.0, 2.0) == 1.0
+    assert resorte(0.0, 2.0, 0.6) == 0.0
+    let fin = resorte(4.0, 2.0, 0.6)
+    assert fin > 0.999 && fin < 1.001
+}
+
+test "el resorte aterriza antes de quedar quieto" {
+    let t = aterriza(2.0, 0.6)
+    assert t > 0.0 && t < 0.3 && resorte(t, 2.0, 0.6) >= 0.9 && resorte(t - 0.01, 2.0, 0.6) < 0.9
+}
+
+test "el resorte se pasa y vuelve" {
+    let max: f32 = 0.0
+    for i in 0..60 { max = std.num.max(max, resorte(i.to_f32() / 60.0, 2.0, 0.5)) }
+    assert max > 1.05
+}

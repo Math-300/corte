@@ -1,0 +1,140 @@
+/// Las herramientas de los efectos: azar con semilla, filtros, envolventes, notas y ruido. Todo a 48 000 muestras por segundo.
+namespace sonido
+
+pub const MUESTRAS: f32 = 48000.0
+const VUELTA: f32 = 6.2831853
+const MEDIA: f32 = 3.14159265
+
+/// Los segundos pasados a muestras.
+fn muestras(s: f32) -> u64 { std.f32.round(s * MUESTRAS).to_u64() }
+/// Un efecto en blanco que dura `s` segundos.
+fn mudo(s: f32) -> Vec<f32> { Vec.filled<f32>(muestras(s), 0.0) }
+fn segundo(i: u64) -> f32 { i.to_f32() / MUESTRAS }
+/// Adelanta una muestra una fase de 0 a 1 que va a `hz`.
+fn vuelta(fase: f32, hz: f32) -> f32 { let f = fase + hz / MUESTRAS; f - std.f32.floor(f) }
+
+/// Azar repetible (xorshift): la misma semilla da siempre los mismos números.
+@derive(Copy)
+struct Azar { s: u64 }
+fn Azar.de(semilla: u64) -> Azar { Azar { s: std.u64.wrapping_mul(std.u64.wrapping_add(semilla, 1u64), 0x9E3779B97F4A7C15u64) } }
+fn Azar.crudo(mut a: Azar) -> u64 {
+    a.s ^= a.s >> 12
+    a.s ^= a.s << 25
+    a.s ^= a.s >> 27
+    std.u64.wrapping_mul(a.s, 0x2545F4914F6CDD1Du64)
+}
+/// De 0 a 1.
+fn Azar.uno(mut a: Azar) -> f32 { (a.crudo() >> 40).to_f32() / 16777216.0 }
+fn Azar.entre(mut a: Azar, de: f32, a_: f32) -> f32 { de + (a_ - de) * a.uno() }
+/// Ruido blanco, de -1 a 1.
+fn Azar.ruido(mut a: Azar) -> f32 { a.uno() * 2.0 - 1.0 }
+/// Ruido blanco con la fuerza de una campana de Gauss de ancho 1: así los pesos de las recetas originales valen tal cual.
+fn Azar.blanco(mut a: Azar) -> f32 { a.ruido() * 1.7320508 }
+
+/// Filtro de estado variable: deja mover la frecuencia muestra a muestra sin chasquidos.
+@derive(Copy)
+struct Filtro { a: f32 = 0.0, b: f32 = 0.0 }
+@derive(Copy)
+struct Salida { bajo: f32, banda: f32, alto: f32 }
+fn Filtro.paso(mut f: Filtro, x: f32, hz: f32, q: f32) -> Salida { f.con(x, std.f32.tan(MEDIA * std.num.min(hz, 20000.0) / MUESTRAS), q) }
+/// Lo mismo con la tangente ya hecha, para cuando la frecuencia no se mueve.
+fn Filtro.con(mut f: Filtro, x: f32, g: f32, q: f32) -> Salida {
+    let k = 1.0 / q
+    let a1 = 1.0 / (1.0 + g * (g + k))
+    let a2 = g * a1
+    let v3 = x - f.b
+    let v1 = a1 * f.a + a2 * v3
+    let v2 = f.b + a2 * f.a + g * a2 * v3
+    f.a = 2.0 * v1 - f.a
+    f.b = 2.0 * v2 - f.b
+    Salida { bajo: v2, banda: k * v1, alto: x - k * v1 - v2 }
+}
+/// Quita lo que está por encima de `hz` (`bajo`) o por debajo, con la caída de Butterworth de orden 2 o 4.
+fn corta(mut v: Vec<f32>, hz: f32, bajo: bool, orden: u64) {
+    let g = std.f32.tan(MEDIA * std.num.min(hz, 20000.0) / MUESTRAS)
+    let q: [f32; 2] = if orden == 2 { [0.70710678, 0.0] } else { [0.5411961, 1.3065630] }
+    for k in 0..orden / 2 {
+        let f = Filtro {}
+        for i in 0..v.len() { let s = f.con(v[i], g, q[k]); v[i] = if bajo { s.bajo } else { s.alto } }
+    }
+}
+/// Deja pasar de `de` a `a` hercios.
+fn banda(mut v: Vec<f32>, de: f32, a: f32, orden: u64) { corta(mut v, de, false, orden); corta(mut v, a, true, orden) }
+
+/// El filtro de los barridos (Chamberlin): resuena más cuanto menor es `freno`.
+@derive(Copy)
+struct Aire { bajo: f32 = 0.0, banda: f32 = 0.0 }
+fn Aire.paso(mut f: Aire, x: f32, hz: f32, freno: f32) -> f32 {
+    let g = 2.0 * std.f32.sin(MEDIA * std.num.min(hz, 7500.0) / MUESTRAS)
+    f.bajo += g * f.banda
+    f.banda += g * (x - f.bajo - freno * f.banda)
+    f.banda
+}
+
+/// Sube en `ataque` segundos y después cae unos 60 dB en `dura`.
+fn caida(t: f32, ataque: f32, dura: f32) -> f32 {
+    if t < 0.0 { return 0.0 }
+    if t < ataque { return t / ataque }
+    std.f32.exp(0.0 - 6.9 * (t - ataque) / dura)
+}
+/// De 0 a 1: crece hasta `cima` y se apaga en `cola`. Los tres, en partes de lo que dura.
+fn hinchada(u: f32, cima: f32, cola: f32, curva: f32) -> f32 {
+    if u < cima { std.f32.pow(u / cima, curva) } else { std.f32.exp(0.0 - 5.0 * (u - cima) / cola) }
+}
+
+/// Suma `x` sobre `v` desde el segundo `en`. Lo que no cabe se pierde.
+fn suma(mut v: Vec<f32>, en: f32, x: Vec<f32>, g: f32) {
+    let desde = muestras(en)
+    for i in 0..x.len() { if desde + i < v.len() { v[desde + i] += x[i] * g } }
+}
+fn blanco(mut azar: Azar, dura: f32) -> Vec<f32> {
+    let v = mudo(dura)
+    for i in 0..v.len() { v[i] = azar.blanco() }
+    v
+}
+/// Ruido entre dos frecuencias, con golpe y caída.
+fn soplo(mut azar: Azar, dura: f32, de: f32, a: f32, ataque: f32, cae: f32, g: f32) -> Vec<f32> {
+    let v = blanco(mut azar, dura)
+    banda(mut v, de, a, 4)
+    for i in 0..v.len() { v[i] *= caida(segundo(i), ataque, cae) * g }
+    v
+}
+/// Una pasada de aire: el filtro se abre al acercarse, y lo más brillante cae en la cima.
+fn aire(mut azar: Azar, dura: f32, cima: f32, de: f32, a: f32, freno: f32, cola: f32, curva: f32) -> Vec<f32> {
+    let v = mudo(dura)
+    let f = Aire {}
+    for i in 0..v.len() {
+        let e = hinchada(segundo(i) / dura, cima, cola, curva)
+        v[i] = f.paso(azar.blanco(), de * std.f32.pow(a / de, e), freno) * e
+    }
+    v
+}
+/// Un tono puro que resbala de `de` a `a` hercios.
+fn resbala(de: f32, a: f32, dura: f32) -> Vec<f32> {
+    let v = mudo(dura)
+    let fase: f32 = 0.0
+    for i in 0..v.len() {
+        fase = vuelta(fase, de * std.f32.pow(a / de, segundo(i) / dura))
+        v[i] = std.f32.sin(VUELTA * fase)
+    }
+    v
+}
+/// Un tono puro desde el segundo `en`. Con `cae` en cero no se apaga.
+fn nota(mut v: Vec<f32>, en: f32, hz: f32, ataque: f32, cae: f32, g: f32) {
+    // Por encima de lo que se puede escribir solo queda ruido.
+    if hz >= 22000.0 { return }
+    let fase: f32 = 0.0
+    let desde = muestras(en)
+    for i in desde..v.len() {
+        v[i] += std.f32.sin(VUELTA * fase) * g * (if cae > 0.0 { caida(segundo(i - desde), ataque, cae) } else { 1.0 })
+        fase = vuelta(fase, hz)
+    }
+}
+/// Una campana: parciales que no son múltiplos, y los de arriba se apagan antes.
+fn campana(hz: f32, dura: f32, cae: f32) -> Vec<f32> {
+    let v = mudo(dura)
+    let veces: [f32; 4] = [1.0, 2.76, 5.4, 8.93]
+    let fuerza: [f32; 4] = [1.0, 0.5, 0.25, 0.12]
+    for k in 0..4u64 { nota(mut v, 0.0, hz * veces[k], 0.001, cae / std.f32.sqrt(veces[k]), fuerza[k]) }
+    v
+}

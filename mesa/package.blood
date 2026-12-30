@@ -1,0 +1,9 @@
+/// La mesa que comparten los agentes y el panel: videos, turnos y lo que se le ha hecho a cada uno. Sin disco ni red.
+Package {
+    name: "mesa"
+    version: "0.0.1"
+    deps: [
+        Dep { name: "corte" }
+        Dep { name: "cola" }
+    ]
+}

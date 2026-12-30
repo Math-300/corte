@@ -1,0 +1,197 @@
+/// El trabajo de muestra: los encargos y lo que cada editor va a ir haciendo. Cuando haya editores de verdad este archivo sobra;
+/// los cambios que aquí están escritos de antemano llegarán por el servidor, con la misma forma.
+namespace panel
+
+pub enum Cambio {
+    Escribe { e: corte.Escena }
+    Dura { d: f32 }
+    Entra { n: str }
+    Suelo { n: str }
+    Subtitulo { n: str, resalta: str }
+    Suena { n: str }
+    Estilo { n: str }
+    /// Le da más tiempo a lo que las reglas dicen que no se alcanza a leer.
+    Ajusta
+    Mira
+}
+/// `escena` va de 1 en adelante; 0 es el video entero.
+pub struct Paso { oficio: u64, escena: u64, va: str, hizo: str, cambio: Cambio, nace: bool = false }
+pub struct Encargo { nombre: str, pide: str, parte: str, pasos: Vec<Paso> }
+
+/// Cuántos de los encargos ya vienen terminados al abrir, para que la repisa no salga vacía.
+pub const HECHOS: u64 = 3
+
+fn escena(pieza: str, dura: f32, texto: str, resalta: str) -> corte.Escena {
+    corte.Escena { pieza: "$pieza", dura, texto: "$texto", resalta: "$resalta" }
+}
+fn renglones(pieza: str, dura: f32, lineas: Vec<str>, resalta: str) -> corte.Escena {
+    corte.Escena { pieza: "$pieza", dura, lineas: lineas.clone(), resalta: "$resalta" }
+}
+fn cifras(pieza: str, dura: f32, texto: str, datos: Vec<corte.Dato>) -> corte.Escena {
+    corte.Escena { pieza: "$pieza", dura, texto: "$texto", datos: datos.clone() }
+}
+fn dato(nombre: str, valor: f64) -> corte.Dato { corte.Dato { nombre: "$nombre", valor } }
+
+/// Una escena de ejemplo de cada pieza: es lo que muestra la biblioteca y lo que entra al agregarla.
+pub fn ejemplo(pieza: str) -> corte.Escena {
+    if pieza == "golpe" { return escena(pieza, 1.8, "Mira esto", "esto") }
+    if pieza == "apilado" { return renglones(pieza, 2.6, ["Lo primero", "que se ve", "manda"], "manda") }
+    if pieza == "voz" { return escena(pieza, 3.0, "Cada palabra cae con la voz", "voz") }
+    if pieza == "cifra" { return cifras(pieza, 2.6, "", [dato("cuadros por segundo", 30.0)]) }
+    if pieza == "barras" { return cifras(pieza, 4.0, "Segundos por escena", [dato("Golpe", 1.8), dato("Voz", 3.6), dato("Lista", 5.6)]) }
+    if pieza == "lista" { return renglones(pieza, 4.6, ["Una idea por plano", "Texto que se lee", "Aire en los bordes"], "") }
+    if pieza == "versus" { return renglones(pieza, 2.2, ["Relleno", "Ritmo"], "Ritmo") }
+    if pieza == "chat" { return renglones(pieza, 4.0, ["¿Y si sobra?", "Se corta"], "Se corta") }
+    if pieza == "cita" { return escena(pieza, 3.4, "El mejor corte es el que nadie nota", "nadie nota") }
+    if pieza == "cinta" { return escena(pieza, 1.4, "Corte", "") }
+    if pieza == "buscador" { return corte.Escena { pieza: "buscador", dura: 3.6, texto: "cómo editar mejor", lineas: ["con ritmo", "sin relleno"] } }
+    if pieza == "curva" { return cifras(pieza, 3.6, "Así se mueve", [dato("Lun", 2.0), dato("Mar", 5.0), dato("Mié", 4.0), dato("Jue", 9.0)]) }
+    if pieza == "avisos" { return renglones(pieza, 3.4, ["Video listo", "Dos comentarios"], "") }
+    if pieza == "pasos" { return renglones(pieza, 3.8, ["Graba", "Corta", "Publica"], "") }
+    if pieza == "tacha" { return renglones(pieza, 3.4, ["Saludar y presentarte", "Decir qué se llevan"], "") }
+    renglones("tarjetas", 3.8, ["Gancho", "Prueba", "Cierre"], "")
+}
+
+fn va(oficio: u64, escena: u64, va: str, hizo: str, cambio: Cambio) -> Paso {
+    Paso { oficio, escena, va: "$va", hizo: "$hizo", cambio: cambio.clone() }
+}
+fn nace(oficio: u64, escena: u64, va: str, hizo: str, e: corte.Escena) -> Paso {
+    Paso { oficio, escena, va: "$va", hizo: "$hizo", cambio: .Escribe { e: e.clone() }, nace: true }
+}
+
+/// Convierte un video terminado en el camino para llegar a él: primero el texto pelado y encima cada oficio.
+fn arma(estilo: str, escenas: Vec<corte.Escena>) -> Vec<Paso> {
+    let raso = corte.Escena { pieza: "golpe", dura: 1.0 }
+    let out: Vec<Paso> = []
+    for i in 0..escenas.len() {
+        let e = escenas[i].clone()
+        e.entra = "${raso.entra}"
+        e.suelo = "${raso.suelo}"
+        e.sonido = "${raso.sonido}"
+        e.subtitulo = "${raso.subtitulo}"
+        out.push(nace(0, i + 1, if i == 0 { "Escribiendo el gancho" } else { "Escribiendo la escena ${i + 1}" }, if i == 0 { "Escribió el gancho" } else { "Escribió la escena ${i + 1}: ${bonito(e.pieza)}" }, e))
+    }
+    for i in 0..escenas.len() {
+        let n = "${escenas[i].entra}"
+        if n != raso.entra { out.push(va(1, i + 1, "Probando cómo entra la escena ${i + 1}", "La hizo entrar con ${std.text.replace(n, "circulo", "círculo")}", .Entra { n })) }
+    }
+    for i in 0..escenas.len() {
+        let n = "${escenas[i].subtitulo}"
+        if n != raso.subtitulo { out.push(va(2, i + 1, "Eligiendo cómo se lee la voz", "Le puso subtítulos ${bonito(n)}", .Subtitulo { n, resalta: "" })) }
+    }
+    for i in 0..escenas.len() {
+        let n = "${escenas[i].sonido}"
+        if n != raso.sonido { out.push(va(3, i + 1, "Buscando con qué suena", "Le puso el sonido ${bonito(n)}", .Suena { n })) }
+    }
+    out.push(va(4, 0, "Probando otra paleta", "Cambió el estilo a ${bonito(estilo)}", .Estilo { n: "$estilo" }))
+    for i in 0..escenas.len() {
+        let n = "${escenas[i].suelo}"
+        if n != raso.suelo { out.push(va(4, i + 1, "Dándole contraste al fondo", "Pasó el fondo a ${bonito(n)}", .Suelo { n })) }
+    }
+    let larga: u64 = 0
+    for i in 0..escenas.len() { if escenas[i].dura > escenas[larga].dura { larga = i } }
+    out.push(va(5, 0, "Midiendo si «${bonito(escenas[larga].pieza)}» se alcanza a leer", "", .Ajusta))
+    out.push(va(5, 0, "Viendo las ${escenas.len()} escenas de corrido", "", .Mira))
+    out
+}
+
+struct Ropa { entra: str = "", suelo: str = "", suena: str = "", subtitulo: str = "" }
+fn viste(e: corte.Escena, r: Ropa) -> corte.Escena {
+    let x = e.clone()
+    if r.entra != "" { x.entra = "${r.entra}" }
+    if r.suelo != "" { x.suelo = "${r.suelo}" }
+    if r.suena != "" { x.sonido = "${r.suena}" }
+    if r.subtitulo != "" { x.subtitulo = "${r.subtitulo}" }
+    x
+}
+fn encargo(nombre: str, pide: str, parte: str, estilo: str, escenas: Vec<corte.Escena>) -> Encargo {
+    Encargo { nombre: "$nombre", pide: "$pide", parte: "$parte", pasos: arma(estilo, escenas) }
+}
+
+/// El primero trae su historia propia: a mitad de camino la revisión encuentra una falta de verdad.
+fn dos_segundos() -> Encargo {
+    let contraste = renglones("versus", 2.2, ["Relleno", "Ritmo"], "Ritmo")
+    contraste.suelo = "lleno"
+    Encargo { nombre: "Los primeros dos segundos", pide: "Por qué la gente se va y qué decir al empezar", parte: "menta", pasos: [
+        nace(0, 1, "Escribiendo el gancho", "Escribió el gancho", escena("golpe", 2.4, "Te están saltando", "saltando"))
+        nace(0, 2, "Escribiendo la promesa", "Escribió la promesa", escena("voz", 3.2, "Si el primer segundo no promete algo la gente sigue de largo", ""))
+        nace(0, 3, "Escribiendo el error de siempre", "Escribió el error de siempre", renglones("tacha", 3.4, ["Saludar y presentarte", "Decir qué se llevan"], ""))
+        nace(0, 4, "Escribiendo las tres ideas", "Escribió las tres ideas", renglones("lista", 4.6, ["Una idea por plano", "Corte en la palabra", "Aire en los bordes"], ""))
+        nace(0, 5, "Escribiendo el cierre", "Escribió el cierre", escena("cita", 3.4, "El mejor corte es el que nadie nota", "nadie nota"))
+        nace(1, 5, "Metiendo un contraste antes del cierre", "Metió un contraste antes del cierre", contraste)
+        va(1, 4, "Probando que entre en círculo", "La hizo entrar en círculo", .Entra { n: "circulo" })
+        va(1, 1, "Apretando el gancho", "Recortó el gancho a 1,8 s", .Dura { d: 1.8 })
+        va(2, 2, "Eligiendo cómo se lee la voz", "Pasó la voz a letra gigante", .Subtitulo { n: "gigante", resalta: "primer segundo" })
+        va(3, 3, "Buscando con qué suena la tachadura", "Le puso sonido de papel", .Suena { n: "papel" })
+        va(4, 4, "Dándole contraste a la lista", "Pasó el fondo de la lista a inverso", .Suelo { n: "inverso" })
+        va(4, 0, "Probando otra paleta", "Cambió el estilo a ciruela", .Estilo { n: "ciruela" })
+        va(5, 0, "Midiendo si todo se alcanza a leer", "", .Ajusta)
+        va(5, 0, "Comparando el gancho con el cierre", "", .Mira)
+    ] }
+}
+
+pub fn encargos() -> Vec<Encargo> {
+    [
+        dos_segundos()
+        encargo("Más cuadros no es más calidad", "Cuándo usar 30 y cuándo 60", "menta", "cobalto", [
+            escena("golpe", 1.8, "¿30 o 60 cuadros?", "60")
+            viste(cifras("cifra", 2.6, "", [dato("cuadros por segundo", 60.0)]), Ropa { entra: "acerca", suena: "subida" })
+            viste(renglones("versus", 2.2, ["Cine", "Deporte"], "Cine"), Ropa { suelo: "lleno" })
+            escena("cita", 3.4, "Más cuadros no es más calidad", "no es")
+        ])
+        encargo("El corte que nadie nota", "Cortar en el parpadeo", "cobalto", "revista", [
+            escena("golpe", 1.8, "El corte invisible", "invisible")
+            viste(escena("voz", 3.6, "Corte cuando la persona parpadea", "parpadea"), Ropa { subtitulo: "editorial" })
+            viste(renglones("pasos", 3.8, ["Mira", "Parpadea", "Corta"], ""), Ropa { entra: "barrido", suelo: "inverso" })
+            escena("cita", 3.4, "Si se nota, sobra", "sobra")
+        ])
+        encargo("Graba, corta, publica", "El camino corto para no quedarse a medias", "ciruela", "imprenta", [
+            escena("golpe", 1.8, "Hoy sale", "Hoy")
+            viste(renglones("pasos", 3.8, ["Graba", "Corta", "Publica"], ""), Ropa { entra: "persiana" })
+            viste(cifras("barras", 4.0, "Minutos por paso", [dato("Graba", 10.0), dato("Corta", 25.0), dato("Publica", 5.0)]), Ropa { suelo: "inverso" })
+            viste(escena("cinta", 1.4, "Hoy mismo", ""), Ropa { suena: "golpe-grave" })
+        ])
+        encargo("Que se entienda en silencio", "Subtítulos que sí se leen", "imprenta", "menta", [
+            renglones("chat", 4.0, ["¿Lo viste sin sonido?", "Y lo entendí"], "Y lo entendí")
+            viste(escena("voz", 3.6, "Que se entienda también en silencio", "silencio"), Ropa { entra: "empuje", subtitulo: "ovalo" })
+            renglones("lista", 4.6, ["Letra grande", "Pocas palabras", "Buen contraste"], "")
+            viste(escena("golpe", 1.8, "Se lee o no está", "Se lee"), Ropa { suelo: "lleno" })
+        ])
+        encargo("La música baja sola", "Que la voz siempre gane", "cobalto", "ciruela", [
+            escena("golpe", 1.8, "Primero la voz", "voz")
+            viste(cifras("curva", 3.6, "Volumen de la música", [dato("Entra", 9.0), dato("Habla", 3.0), dato("Pausa", 7.0), dato("Habla", 3.0)]), Ropa { entra: "barrido" })
+            viste(escena("voz", 3.0, "Cuando alguien habla, la música baja", "baja"), Ropa { subtitulo: "gigante", suelo: "inverso" })
+        ])
+        encargo("Tres errores de encuadre", "Con un ejemplo de cada uno", "revista", "cobalto", [
+            escena("golpe", 1.8, "Mira los bordes", "bordes")
+            viste(renglones("tacha", 3.4, ["Cabeza cortada", "Aire arriba"], ""), Ropa { suena: "papel" })
+            viste(renglones("tarjetas", 3.8, ["Ojos", "Manos", "Fondo"], ""), Ropa { entra: "circulo", suelo: "lleno" })
+        ])
+        encargo("Un gancho por semana", "Ideas para no repetirse", "menta", "imprenta", [
+            corte.Escena { pieza: "buscador", dura: 3.6, texto: "cómo empezar un video", lineas: ["con una pregunta", "con un error"] }
+            viste(renglones("lista", 4.6, ["Pregunta", "Error", "Resultado"], ""), Ropa { entra: "acerca" })
+            viste(escena("cita", 3.4, "El gancho promete y el video cumple", "cumple"), Ropa { suelo: "inverso" })
+        ])
+        encargo("Aire en los bordes", "Márgenes que respiran", "menta", "revista", [
+            escena("golpe", 1.8, "Déjalo respirar", "respirar")
+            viste(renglones("versus", 2.2, ["Lleno", "Aire"], "Aire"), Ropa { suelo: "lleno" })
+            escena("cita", 3.4, "El espacio también dice algo", "espacio")
+        ])
+        encargo("Ritmo sin afán", "Cuánto debe durar cada escena", "cobalto", "menta", [
+            escena("golpe", 1.8, "Ni lento ni loco", "Ni")
+            viste(cifras("barras", 4.0, "Segundos por escena", [dato("Golpe", 1.8), dato("Voz", 3.6), dato("Lista", 5.6)]), Ropa { entra: "barrido" })
+            escena("cita", 3.4, "Cada escena dura lo que se lee", "se lee")
+        ])
+        encargo("Tres planos bastan", "Un video completo con muy poco", "ciruela", "cobalto", [
+            escena("golpe", 1.8, "Solo tres planos", "tres")
+            viste(renglones("tarjetas", 3.8, ["Cara", "Manos", "Detalle"], ""), Ropa { entra: "circulo" })
+            viste(escena("golpe", 1.8, "Y ya está", "ya"), Ropa { suelo: "lleno" })
+        ])
+    ]
+}
+
+/// Lo que haría un editor con un pedido nuevo mientras esto sea una muestra.
+fn encargo_suyo(pide: str, k: u64) -> Encargo {
+    let estilos = corte.estilos()
+    encargo(pide, "Lo pidió usted", estilos[k % estilos.len()], estilos[(k + 2) % estilos.len()], [ejemplo("golpe"), viste(ejemplo("lista"), Ropa { entra: "barrido" }), viste(ejemplo("cita"), Ropa { suelo: "inverso" })])
+}

@@ -1,0 +1,322 @@
+/// Donde se dibuja: la escena en curso, las fuentes y una nota de cada texto puesto, para revisarlo sin mirar píxeles.
+namespace corte
+
+pub const ANCHO: f32 = 1080.0
+pub const ALTO: f32 = 1920.0
+pub const MARGEN: f32 = 84.0
+/// Lo que se lee va de 84 a 900: más a la derecha están los botones de TikTok, medidos sobre capturas.
+pub const UTIL: f32 = 816.0
+/// Entre la cabecera de Instagram y la descripción.
+pub const TECHO: f32 = 270.0
+pub const PISO: f32 = 1536.0
+/// La mitad de lo que se alcanza a leer.
+pub const CENTRO: f32 = 900.0
+
+/// Un texto tal como quedó en el cuadro. `cajas` es la tinta de cada letra y lo demás, la caja que las encierra a todas.
+pub struct Marca { pub texto: str, pub cajas: Vec<[f32; 4]>, pub x: f32, pub y: f32, pub ancho: f32, pub alto: f32, pub contraste: f32, pub tam: f32, pub al_aire: bool = false, pub rotulo: bool = false }
+
+/// Una imagen que el cuadro necesita: qué cinta, qué puesto en ella y en qué foto de `Lienzo.r` hay que ponerla.
+@derive(Copy)
+pub struct Pedido { pub cinta: u64, pub puesto: u64, pub foto: u32 }
+
+/// Hasta dónde llega la tinta de un texto, medido desde el cursor: con tildes y con lo que cuelga.
+/// `entra` es lo que hay que correr el texto para que una cola larga no se asome más de 16 px a la izquierda.
+@derive(Copy)
+pub struct Tinta { pub arriba: f32, pub abajo: f32, pub derecha: f32, pub entra: f32 }
+
+pub struct Lienzo {
+    pub s: kilat.gfx.Scene
+    pub r: kilat.gfx.Raster
+    fuentes: Vec<Letra>
+    /// Mueve todo lo que se dibuje después. Lo usan las transiciones.
+    pub mat: kilat.geom.Mat
+    /// El color que hay debajo del texto que se ponga ahora.
+    pub suelo: kilat.gfx.Color
+    pub marcas: Vec<Marca>
+    /// Los recortes abiertos, en la pantalla: izquierda, arriba, derecha, abajo y radio.
+    recortes: Vec<[f32; 5]>
+    /// Encendido, se anota cada texto y no hay acercamiento lento: es como miran las reglas.
+    pub repasa: bool
+    /// Los signos que la fuente no trae.
+    pub sin_letra: Vec<str>
+    /// Encendido, las piezas declaran lo que suena: es como se arma la hoja de sonido.
+    pub oye: bool
+    pub pistas: Vec<Pista>
+    /// Las grabaciones del plan, ya abiertas, y las imágenes que pidió el cuadro en curso. Dibujar no decodifica: de eso se encarga `Rollos.pon`.
+    pub cintas: Vec<Cinta>
+    pub pedidos: Vec<Pedido>
+    fotos: Vec<u32>
+    /// De la copia liviana: los segundos (cinta y segundo) que el cuadro necesitó y no estaban, y los que están, del más viejo al más nuevo.
+    pub faltan: Vec<(u64, u64)>
+    llegaron: Vec<(u64, u64)>
+    /// Los segundos que lleva la escena que se pinta, sin esperas ni adelantos: es el reloj de la grabación.
+    pub va: f32
+    /// El título de la escena ya estaba en la anterior: no vuelve a entrar.
+    pub sigue: bool
+    /// Lo oscuro que es el velo sobre la grabación (0: no hay) y el color que las piezas creen tener debajo.
+    pub velo: f32
+    pub suelo_velado: kilat.gfx.Color
+}
+
+pub fn Lienzo.abrir(carpeta: str) -> Lienzo needs { std.sys.Fs } fails { std.sys.IoError, kilat.font.Error } {
+    let fuentes: Vec<Letra> = []
+    fuentes.push(Letra.abrir("$carpeta/Bricolage.ttf")?)
+    fuentes.push(Letra.abrir("$carpeta/InstrumentSerif-Italic.ttf")?)
+    Lienzo.nuevo(fuentes)
+}
+fn Lienzo.nuevo(move fuentes: Vec<Letra>) -> Lienzo {
+    Lienzo { faltan: [], llegaron: [], s: kilat.gfx.Scene.new(), r: kilat.gfx.Raster.new(), fuentes: move fuentes, mat: kilat.geom.Mat.id(), suelo: kilat.gfx.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }, marcas: [], recortes: [], repasa: false, sin_letra: [], oye: false, pistas: [], cintas: [], pedidos: [], fotos: [], va: 0.0, sigue: false, velo: 0.0, suelo_velado: kilat.gfx.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 } }
+}
+/// Un golpe de sonido en el segundo `t` del reloj de la pieza. Se declara junto a la cuenta que mueve lo que se ve.
+pub fn Lienzo.suena(mut l: Lienzo, t: f32, cual: str, peso: u64, tono: f32) {
+    if l.oye { l.pistas.push(Pista { t, cual: "$cual", peso, serie: false, tono }) }
+}
+/// Tecleo y tics: son los únicos que pueden ir más juntos que un cuarto de segundo.
+pub fn Lienzo.serie(mut l: Lienzo, t: f32, cual: str, tono: f32) {
+    if l.oye { l.pistas.push(Pista { t, cual: "$cual", peso: 1, serie: true, tono }) }
+}
+
+pub fn Lienzo.limpia(mut l: Lienzo) { l.s = kilat.gfx.Scene.new(); l.marcas = []; l.recortes = []; l.pedidos = []; l.velo = 0.0; l.mat = kilat.geom.Mat.id() }
+
+priv fn redonda(x: f32, y: f32, w: f32, h: f32, radio: f32) -> kilat.gfx.RRect {
+    let q = std.num.max(0.0, std.num.min(radio, std.num.min(w, h) / 2.0))
+    kilat.gfx.RRect { x, y, w, h, tlx: q, tly: q, trx: q, try_: q, brx: q, bry: q, blx: q, bly: q }
+}
+pub fn Lienzo.caja(mut l: Lienzo, x: f32, y: f32, w: f32, h: f32, radio: f32, c: kilat.gfx.Color) {
+    if w <= 0.0 || h <= 0.0 { return }
+    l.s.ops.push(.Box { rect: redonda(x, y, w, h, radio), mat: l.mat, paint: .Solid { color: c } })
+}
+/// La altura que no se mueve al acercar la toma: quien habla a cámara tiene la cara por ahí o más arriba.
+priv const FOCO: f32 = 0.4
+pub fn encuadres() -> Vec<str> { ["lleno", "entero"] }
+/// Lo que ocupa en el cuadro una grabación que ya derecha mide `w` por `h`: x, y, ancho y alto. Entera cabe entre el techo y el subtítulo de abajo.
+fn marco(encuadre: str, w: f32, h: f32) -> [f32; 4] {
+    if encuadre != "entero" { return [0.0, 0.0, ANCHO, ALTO] }
+    let hueco = BARBILLA - 30.0 - TECHO
+    let g = std.num.min(ANCHO / w, hueco / h)
+    [(ANCHO - w * g) / 2.0, TECHO + (hueco - h * g) / 2.0, w * g, h * g]
+}
+/// Las medidas de una grabación como se ve, ya girada.
+fn Cinta.derecha(c: Cinta) -> (f32, f32) { if c.giro % 2 == 1 { (c.alto.to_f32(), c.ancho.to_f32()) } else { (c.ancho.to_f32(), c.alto.to_f32()) } }
+/// ¿Es más ancha que alta, como se ve?
+pub fn Cinta.acostada(c: Cinta) -> bool { let (w, h) = c.derecha(); w > h }
+/// La grabación de la escena en su segundo `t`. Aquí solo se apunta qué imagen toca.
+pub fn Lienzo.grabacion(mut l: Lienzo, e: Escena, t: f64) {
+    if l.repasa || l.oye { return }
+    let .Some(cinta) = cinta_en(l.cintas, e.toma) else { return }
+    if l.cintas[cinta].falla.len() > 0 { return }
+    // De una copia que no ha empezado a llegar no se sabe ni cuántas fotos trae.
+    if l.cintas[cinta].cuadros.len() == 0 { l.faltan.push((cinta, 0)); return }
+    let (dw, dh) = l.cintas[cinta].derecha()
+    let m = marco(e.encuadre, dw, dh)
+    let suelta = e.encuadre == "entero"
+    if suelta { l.recorte(m[0], m[1], m[2], m[3], if m[2] < ANCHO - 1.0 { 36.0 } else { 0.0 }) }
+    l.toma_en(cinta, t, e.cerca, e.mira, m)
+    if suelta { l.fin() }
+}
+/// La grabación llenando la caja `m`: lo que sobra se corta, y `mira` dice de qué lado. `cerca` la agranda desde `FOCO`.
+fn Lienzo.toma_en(mut l: Lienzo, cinta: u64, t: f64, cerca: f32, mira: f32, m: [f32; 4]) {
+    let (bw, bh) = (m[2], m[3])
+    let puesto = l.cintas[cinta].cerca(t)
+    let (w, h, giro) = (l.cintas[cinta].ancho.to_f32(), l.cintas[cinta].alto.to_f32(), l.cintas[cinta].giro)
+    // La persiana dibuja la escena cinco veces: es la misma foto.
+    let foto: Option<u32> = .None
+    for p in l.pedidos { if p.cinta == cinta && p.puesto == puesto { foto = .Some(p.foto) } }
+    if foto is .None {
+        if l.fotos.len() == l.pedidos.len() { let nueva = l.r.add_blank(l.cintas[cinta].ancho.to_u32(), l.cintas[cinta].alto.to_u32()); l.fotos.push(nueva) }
+        foto = .Some(l.fotos[l.pedidos.len()])
+        l.pedidos.push(Pedido { cinta, puesto, foto: l.fotos[l.pedidos.len()] })
+    }
+    let .Some(image) = foto else { return }
+    // Acostada o de pie, la parte que se toma de la imagen guardada tiene las proporciones del cuadro ya girado.
+    let (tw, th) = if giro % 2 == 1 { (bh, bw) } else { (bw, bh) }
+    let g = std.num.max(tw / w, th / h)
+    let (sw, sh) = (tw / g, th / g)
+    let gira = if giro == 1 { kilat.geom.Mat { a: 0.0, b: 1.0, c: -1.0, d: 0.0, e: bw } }
+        else if giro == 2 { kilat.geom.Mat { a: -1.0, d: -1.0, e: bw, f: bh } }
+        else if giro == 3 { kilat.geom.Mat { a: 0.0, b: -1.0, c: 1.0, d: 0.0, f: bh } }
+        else { kilat.geom.Mat.id() }
+    // El ancho que se ve es el alto de la imagen guardada si está girada, y a veces corre al revés.
+    let (lx, ly) = (if giro == 0 { mira } else if giro == 2 { 0.0 - mira } else { 0.0 }, if giro == 1 { 0.0 - mira } else if giro == 3 { mira } else { 0.0 })
+    // Al acercarse, el lado que se mira se queda en su sitio.
+    let (px, py) = (bw / 2.0 * (1.0 + mira), bh * FOCO)
+    let acerca = kilat.geom.Mat.shift(m[0] + px, m[1] + py).mul(kilat.geom.Mat.scale(cerca, cerca)).mul(kilat.geom.Mat.shift(0.0 - px, 0.0 - py))
+    l.s.ops.push(.Picture { image, sx: (w - sw) / 2.0 * (1.0 + lx), sy: (h - sh) / 2.0 * (1.0 + ly), sw, sh, to: redonda(0.0, 0.0, tw, th, 0.0), smooth: true, alpha: 1.0, mat: l.mat.mul(acerca).mul(gira), blend: .Over })
+}
+/// Dónde empieza a oscurecerse la grabación y desde dónde lo está del todo: la zona baja del subtítulo queda entera adentro y la cara, fuera.
+pub const VELO_ARRIBA: f32 = 1030.0
+pub const VELO_FIRME: f32 = 1200.0
+/// Un velo negro de abajo hacia arriba, sin borde que se note.
+pub fn Lienzo.vela(mut l: Lienzo, fuerza: f32) {
+    let negro = kilat.gfx.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+    let stops: Vec<kilat.gfx.Stop> = []
+    for i in 0..9u64 { let k = i.to_f32() / 8.0; stops.push(kilat.gfx.Stop { at: k, color: tenue(negro, fuerza * k * k * (3.0 - 2.0 * k)) }) }
+    let baja = kilat.gfx.Paint.Linear { x0: 0.0, y0: VELO_ARRIBA, x1: 0.0, y1: VELO_FIRME, stops: move stops, spread: .Pad, premul: true, mat: kilat.geom.Mat.id() }
+    l.s.ops.push(.Box { rect: redonda(0.0, VELO_ARRIBA, ANCHO, ALTO - VELO_ARRIBA, 0.0), mat: l.mat, paint: move baja })
+}
+/// Todo lo que siga, hasta `fin`, se ve solo dentro de esta caja.
+pub fn Lienzo.recorte(mut l: Lienzo, x: f32, y: f32, w: f32, h: f32, radio: f32) {
+    let (w1, h1) = (std.num.max(w, 0.0), std.num.max(h, 0.0))
+    l.s.ops.push(.ClipBox { rect: redonda(x, y, w1, h1, radio), mat: l.mat })
+    let q = std.num.max(0.0, std.num.min(radio, std.num.min(w1, h1) / 2.0)) * l.mat.a
+    l.recortes.push([l.mat.x(x, y), l.mat.y(x, y), l.mat.x(x + w1, y + h1), l.mat.y(x + w1, y + h1), q])
+}
+/// El número de la escena en una esquina, encima de todo. Solo para la hoja: en el video no sale.
+pub fn Lienzo.numera(mut l: Lienzo, est: Estilo, n: u64) {
+    l.mat = kilat.geom.Mat.id()
+    let ancho = l.mide(est.titular, "$n", 130.0)
+    l.caja(0.0, 0.0, ancho + 80.0, 180.0, 0.0, est.base.tinta)
+    let _ = l.texto(est.titular, "$n", 40.0, 138.0, 130.0, est.base.suelo)
+}
+
+pub fn Lienzo.fin(mut l: Lienzo) { l.s.ops.push(.Pop); l.recortes.truncate(std.num.max(l.recortes.len(), 1) - 1) }
+/// ¿Se ve el punto dentro de un recorte de esquinas redondas? Perdona 3 px.
+priv fn dentro(h: [f32; 5], x: f32, y: f32) -> bool {
+    if x < h[0] - 3.0 || x > h[2] + 3.0 || y < h[1] - 3.0 || y > h[3] + 3.0 { return false }
+    let dx = std.num.max(std.num.max(h[0] + h[4] - x, x - h[2] + h[4]), 0.0)
+    let dy = std.num.max(std.num.max(h[1] + h[4] - y, y - h[3] + h[4]), 0.0)
+    dx * dx + dy * dy <= (h[4] + 3.0) * (h[4] + 3.0)
+}
+
+/// Un trazo de puntas redondas dibujado hasta `k`, de 0 a 1.
+pub fn Lienzo.trazo(mut l: Lienzo, puntos: [[f32; 2]], grueso: f32, k: f32, c: kilat.gfx.Color) {
+    if k <= 0.0 || puntos.len() < 2 { return }
+    let via = kilat.geom.Path.new()
+    via.move_to(puntos[0][0], puntos[0][1])
+    let largo: f32 = 0.0
+    for i in 1..puntos.len() {
+        via.line_to(puntos[i][0], puntos[i][1])
+        let (dx, dy) = (puntos[i][0] - puntos[i - 1][0], puntos[i][1] - puntos[i - 1][1])
+        largo += std.f32.sqrt(dx * dx + dy * dy)
+    }
+    let dash: Vec<f32> = [largo * std.num.min(k, 1.0) + 0.01, largo * 2.0]
+    l.s.ops.push(.Line { path: move via, stroke: kilat.gfx.Stroke { width: grueso, cap: .Round, join: .Round, dash: move dash }, mat: l.mat, paint: .Solid { color: c }, blend: .Over })
+}
+
+/// Una figura cerrada y rellena, dada por sus esquinas.
+pub fn Lienzo.relleno(mut l: Lienzo, puntos: [[f32; 2]], c: kilat.gfx.Color) {
+    if puntos.len() < 3 { return }
+    let via = kilat.geom.Path.new()
+    via.move_to(puntos[0][0], puntos[0][1])
+    for i in 1..puntos.len() { via.line_to(puntos[i][0], puntos[i][1]) }
+    via.close()
+    l.s.ops.push(.Fill { path: move via, even_odd: false, mat: l.mat, paint: .Solid { color: c }, blend: .Over })
+}
+
+/// Las letras se aprietan solo en grande: en pequeño, juntas, se empastan.
+pub fn Lienzo.linea(mut l: Lienzo, tipo: Tipo, texto: str, tam: f32) -> Linea {
+    let p = l.fuentes[tipo.fuente].linea(mut l.r, texto, tam, tipo.grosor, tipo.ancho, tipo.junta * tramo(tam, 60.0, 240.0))
+    if p.falta && l.repasa { l.busca(tipo, texto) }
+    p
+}
+/// Apunta qué signos de `texto` no trae la fuente.
+fn Lienzo.busca(mut l: Lienzo, tipo: Tipo, texto: str) {
+    for ch in texto.chars() {
+        let uno = ""
+        std.text.push_scalar(mut uno, ch)
+        if !l.fuentes[tipo.fuente].linea(mut l.r, uno, 100.0, tipo.grosor, tipo.ancho, 0.0).falta { continue }
+        let ya = false
+        for v in l.sin_letra { if v == uno { ya = true } }
+        if !ya { l.sin_letra.push(uno) }
+    }
+}
+pub fn Lienzo.tinta(mut l: Lienzo, tipo: Tipo, texto: str, tam: f32) -> Tinta {
+    let p = l.linea(tipo, texto, tam)
+    let t = Tinta { arriba: 0.0, abajo: 0.0, derecha: p.ancho, entra: 0.0 }
+    for q in p.cajas { t.arriba = std.num.max(t.arriba, 0.0 - q[1]); t.abajo = std.num.max(t.abajo, q[3]); t.derecha = std.num.max(t.derecha, q[2]); t.entra = std.num.max(t.entra, 0.0 - q[0] - 16.0) }
+    t
+}
+pub fn Lienzo.mide(mut l: Lienzo, tipo: Tipo, texto: str, tam: f32) -> f32 { l.linea(tipo, texto, tam).ancho }
+
+/// El mayor tamaño, hasta `tam`, con el que `texto` cabe en `max`.
+pub fn Lienzo.encaja(mut l: Lienzo, tipo: Tipo, texto: str, tam: f32, max: f32) -> f32 {
+    let n = tam
+    // Dos vueltas: al achicar, las letras se separan un poco y el ancho deja de ser proporcional.
+    for _ in 0..2u64 {
+        let q = l.tinta(tipo, texto, n)
+        let w = q.derecha + q.entra
+        if w > max { n = n * max / w }
+    }
+    n
+}
+/// Parte `texto` en renglones parejos que caben en `max`: el reparto que deja menos hueco al cuadrado, para que no quede una palabra suelta.
+/// Una palabra más ancha que `max` queda sola en su renglón.
+pub fn Lienzo.renglones(mut l: Lienzo, tipo: Tipo, texto: str, tam: f32, max: f32) -> Vec<str> {
+    let ps = palabras_de(texto)
+    let anchos: Vec<f32> = []
+    for p in ps { anchos.push(l.mide(tipo, p, tam)) }
+    let espacio = l.mide(tipo, "a a", tam) - l.mide(tipo, "aa", tam)
+    let n = ps.len()
+    // De atrás hacia delante: lo que cuesta poner las palabras desde `i`, y dónde empieza el renglón que sigue.
+    let costo: Vec<f32> = []
+    let sigue: Vec<u64> = []
+    for _ in 0..n + 1 { costo.push(0.0); sigue.push(n) }
+    let i = n
+    while i > 0 {
+        i -= 1
+        let w: f32 = 0.0
+        let mejor: f32 = -1.0
+        let cruza: f32 = 0.0
+        for j in i..n {
+            if j > i && cierra_idea(ps[j - 1]) { cruza += 0.3 }
+            w += anchos[j] + (if j > i { espacio } else { 0.0 })
+            if w > max && j > i { break }
+            let hueco = std.num.max(max - w, 0.0) / max
+            let feo: f32 = if j + 1 == n { 0.0 } else if pide_unidad(ps[j]) { 4.0 } else if pegada(ps[j]) { 0.6 } else if ligera(ps[j]) || (j == i && huerfana(ps[j])) { 0.35 } else { 0.0 }
+            let q = hueco * hueco + costo[j + 1] + feo + cruza
+            if mejor < 0.0 || q < mejor { mejor = q; sigue[i] = j + 1 }
+        }
+        costo[i] = mejor
+    }
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < n {
+        let r = "${ps[at]}"
+        for j in at + 1..sigue[at] { r = "$r ${ps[j]}" }
+        out.push(r)
+        at = sigue[at]
+    }
+    out
+}
+
+/// Pone texto con la línea base en `y`, sin anotarlo: adorno o letra suelta.
+pub fn Lienzo.pon(mut l: Lienzo, tipo: Tipo, texto: str, x: f32, y: f32, tam: f32, c: kilat.gfx.Color) -> f32 {
+    let p = l.linea(tipo, texto, tam)
+    let w = p.ancho
+    if c.a > 0.0 { l.s.ops.push(.Text { glyphs: move p.letras, scale: p.escala, mat: l.mat.mul(kilat.geom.Mat.shift(x, y)), paint: .Solid { color: c } }) }
+    w
+}
+/// Pone texto que hay que leer y lo anota para las reglas.
+pub fn Lienzo.texto(mut l: Lienzo, tipo: Tipo, texto: str, x: f32, y: f32, tam: f32, c: kilat.gfx.Color) -> f32 {
+    if c.a > 0.98 { l.anota(tipo, texto, x, y, tam, c) }
+    l.pon(tipo, texto, x, y, tam, c)
+}
+pub fn Lienzo.anota(mut l: Lienzo, tipo: Tipo, texto: str, x: f32, y: f32, tam: f32, c: kilat.gfx.Color) {
+    if !l.repasa { return }
+    let p = l.linea(tipo, texto, tam)
+    l.marca(texto, p.cajas, x, y, tam, c)
+}
+/// Anota letras ya medidas. Si un recorte tapa alguna, todavía no se lee y no cuenta.
+pub fn Lienzo.marca(mut l: Lienzo, texto: str, cajas: Vec<[f32; 4]>, x: f32, y: f32, tam: f32, c: kilat.gfx.Color) {
+    if !l.repasa || cajas.len() == 0 { return }
+    let puestas: Vec<[f32; 4]> = []
+    let (x0, y0, x1, y1): (f32, f32, f32, f32) = (1e9, 1e9, -1e9, -1e9)
+    for q in cajas {
+        let b: [f32; 4] = [l.mat.x(x + q[0], y + q[1]), l.mat.y(x + q[0], y + q[1]), l.mat.x(x + q[2], y + q[3]), l.mat.y(x + q[2], y + q[3])]
+        for h in l.recortes { if !(dentro(h, b[0], b[1]) && dentro(h, b[2], b[1]) && dentro(h, b[0], b[3]) && dentro(h, b[2], b[3])) { return } }
+        x0 = std.num.min(x0, b[0]); y0 = std.num.min(y0, b[1]); x1 = std.num.max(x1, b[2]); y1 = std.num.max(y1, b[3])
+        puestas.push(b)
+    }
+    // Sobre una grabación el fondo es el peor posible: algo blanco debajo del velo. Más arriba del velo no se puede prometer nada.
+    let velado = l.velo > 0.0 && l.suelo == l.suelo_velado
+    let fondo = if velado { gris(1.0 - l.velo) } else { l.suelo }
+    l.marcas.push(Marca { texto: "$texto", cajas: move puestas, x: x0, y: y0, ancho: x1 - x0, alto: y1 - y0, contraste: contraste(c, fondo), tam: tam * l.mat.a, al_aire: velado && y0 < VELO_FIRME - 1.0 })
+}
+
+test "un punto en la esquina redonda no está dentro" {
+    let h: [f32; 5] = [0.0, 0.0, 200.0, 200.0, 100.0]
+    assert dentro(h, 100.0, 100.0)
+    assert dentro(h, 100.0, 1.0)
+    assert !dentro(h, 5.0, 5.0)
+    assert !dentro(h, 210.0, 100.0)
+}

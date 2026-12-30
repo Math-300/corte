@@ -1,0 +1,289 @@
+namespace panel
+
+fn manda(mut p: Panel, move m: Msg) {
+    let cmds = ui.Cmds.new<Msg>()
+    p.on(m, mut cmds)
+}
+/// Todos los editores trabajando hasta que no quede nada, un turno cada uno.
+fn jornada(mut p: Panel) -> u64 {
+    if !p.trabaja { manda(mut p, .Trabaja) }
+    let vueltas: u64 = 0
+    while p.fila.queda() && vueltas < 5000 {
+        for ed in 0..p.editores.len() { p.ahora += 300000000; manda(mut p, .Turno { ed }) }
+        assert p.fila.ocupados() <= p.fila.cupo
+        vueltas += 1
+    }
+    vueltas
+}
+fn lleno() -> Panel {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let _ = jornada(mut p)
+    p.abre(0)
+    p
+}
+fn piezas(x: Video) -> str {
+    let out = ""
+    for e in x.plan.escenas { out = "$out${e.pieza} " }
+    out
+}
+
+test "cinco editores sacan todos los encargos y cada video lo revisa otro" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let n = p.videos.len()
+    assert jornada(mut p) < 5000
+    assert p.fila.cuantos(.Espera) == n
+    assert piezas(p.videos[0]) == "golpe voz tacha lista versus cita "
+    for x in p.videos {
+        assert x.diario.len() == x.pasos.len() && x.manos.len() == x.plan.escenas.len() && x.va == ""
+        let hizo = x.diario[0].quien
+        for d in x.diario { assert (d.oficio == REVISA) == (d.quien != hizo) }
+        for i in 0..OFICIOS { assert x.avance_de(i) == 1.0 }
+    }
+}
+
+test "más editores terminan antes y el cupo se respeta" {
+    let uno = Panel.nuevo(1440.0, 900.0)
+    for _ in 0..9 { manda(mut uno, .Cupo { mas: false }) }
+    assert uno.fila.cupo == 1
+    let cinco = Panel.nuevo(1440.0, 900.0)
+    let a = jornada(mut uno)
+    let b = jornada(mut cinco)
+    assert b * 3 < a
+}
+
+test "al abrir hay uno por aprobar y dos listos, y aprobar lo manda a la máquina" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    p.prepara()
+    assert p.fila.cuantos(.Espera) == 1 && p.fila.cuantos(.Listo) == 2 && p.fila.cuantos(.EnFila) == p.videos.len() - HECHOS
+    let id = p.videos.len() - HECHOS
+    manda(mut p, .Aprueba { id })
+    for _ in 0..41 { manda(mut p, .Maquina) }
+    assert p.fila.es(id, .Listo) && !p.maquina
+    // Tocarlo a mano pide otra vez el visto bueno.
+    p.abre(id)
+    manda(mut p, .Dura { mas: true })
+    assert p.fila.es(id, .Espera)
+}
+
+test "un pedido suyo entra al final, se puede adelantar y se puede sacar" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let n = p.videos.len()
+    p.nuevo.set("Cómo grabar con luz de ventana")
+    manda(mut p, .Encola)
+    assert p.videos.len() == n + 1 && p.nuevo.value == "" && p.fila.fichas[n].id == n
+    manda(mut p, .Primero { id: n })
+    assert p.fila.toma(0, 0) == .Some(n)
+    // Borrar pregunta primero, y hacer cualquier otra cosa lo cancela.
+    manda(mut p, .Retira { id: 0 })
+    manda(mut p, .Deja)
+    manda(mut p, .Retira { id: 0 })
+    assert p.fila.es(0, .EnFila)
+    manda(mut p, .Retira { id: 0 })
+    assert !p.fila.es(0, .EnFila) && p.borra is .None
+    assert p.fila.toma(1, 0) == .Some(1)
+}
+
+test "volver deja el video como estaba y también se puede deshacer" {
+    let p = lleno()
+    let antes = std.json.encode(p.videos[0].plan)
+    manda(mut p, .Vuelve { n: 0 })
+    assert p.videos[0].plan.escenas.len() == 0
+    manda(mut p, .Vuelve { n: p.videos[0].diario.len() - 1 })
+    assert std.json.encode(p.videos[0].plan) == antes
+}
+
+test "mover, duplicar y quitar no pierden escenas ni autores" {
+    let p = lleno()
+    let largo = p.videos[0].desde(1) * p.escala()
+    manda(mut p, .Lleva { i: 0, k: .Start, px: 0.0 })
+    manda(mut p, .Lleva { i: 0, k: .End, px: largo * 3.0 })
+    assert p.videos[0].plan.escenas.len() == 6 && p.videos[0].plan.escenas[0].pieza == "voz" && p.videos[0].manos.len() == 6
+    manda(mut p, .Duplica)
+    assert p.videos[0].plan.escenas.len() == 7 && p.videos[0].manos.len() == 7
+    for _ in 0..9 { manda(mut p, .Quita) }
+    assert p.videos[0].plan.escenas.len() == 0 && p.videos[0].manos.len() == 0
+}
+
+test "tocar una escena sin moverla lleva el video a ella" {
+    let p = lleno()
+    manda(mut p, .Lleva { i: 3, k: .Start, px: 0.0 })
+    manda(mut p, .Lleva { i: 3, k: .End, px: 1.0 })
+    let x = p.videos[0]
+    assert x.elegida == 3 && x.en(x.t) == 3 && p.lleva == 0 && !p.sigue
+}
+
+test "quitar una escena mientras el editor trabaja no lo tumba" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    manda(mut p, .Trabaja)
+    for _ in 0..12 { for ed in 0..5 { manda(mut p, .Turno { ed }) } }
+    manda(mut p, .Ir { id: 0 })
+    for _ in 0..3 { manda(mut p, .Quita) }
+    let _ = jornada(mut p)
+    assert p.fila.es(0, .Espera) && p.videos[0].manos.len() == p.videos[0].plan.escenas.len()
+}
+
+test "los que no caben se pueden traer a la vista" {
+    let p = Panel.nuevo(1100.0, 720.0)
+    let _ = jornada(mut p)
+    let n = p.fila.cuantos(.Espera)
+    for _ in 0..n { manda(mut p, .Otros { listos: false, n: 1 }) }
+    assert p.gira_e % n == 0 && p.gira_l == 0
+}
+
+/// La mesa de verdad y el panel, uno frente al otro, sin red de por medio.
+fn dale(mut p: Panel, mut m: mesa.Mesa, x: mesa.Pedido) -> mesa.Respuesta {
+    let r = m.atiende(x, p.ahora / 1000000)
+    let _ = p.vista
+    r
+}
+fn cruza(mut p: Panel, mut m: mesa.Mesa) {
+    p.ahora += 1000000000
+    manda(mut p, .Guarda)
+    while saca(mut p.salen, 0) is .Some(t) {
+        let x = try { std.json.decode<mesa.Pedido>(t)? } catch { _ => { assert false; return } }
+        p.buzon.push(m.atiende(x, p.ahora / 1000000))
+        manda(mut p, .Llega)
+    }
+    p.buzon.push(m.atiende(mesa.Pedido { orden: "ver" }, p.ahora / 1000000))
+    manda(mut p, .Llega)
+}
+fn guion(texto: str) -> corte.Plan { corte.Plan { estilo: "cobalto", escenas: [corte.Escena { pieza: "golpe", dura: 1.8, texto: "$texto" }, corte.Escena { pieza: "golpe", dura: 2.0, texto: "Fin" }] } }
+fn escribe(quien: str, version: u64, texto: str) -> mesa.Pedido {
+    mesa.Pedido { orden: "escribe", quien: "$quien", id: 0, version, plan: .Some(guion(texto)), oficio: "guion", que: "Escribió", escena: 1 }
+}
+
+test "con una mesa vacía el panel no se cae al tocar nada" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let m = mesa.Mesa.nueva()
+    cruza(mut p, mut m)
+    assert p.viva && p.videos.len() == 0
+    manda(mut p, .Mira { v: .Mesa })
+    manda(mut p, .Ir { id: 0 })
+    manda(mut p, .Trabaja)
+    manda(mut p, .Trabaja)
+    manda(mut p, .Falta)
+    assert p.vista == .Sala
+}
+
+test "lo que pide la persona en el panel llega a la mesa" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let m = mesa.Mesa.nueva()
+    cruza(mut p, mut m)
+    p.nuevo.set("Mi primer video")
+    manda(mut p, .Encola)
+    cruza(mut p, mut m)
+    assert m.videos.len() == 1 && p.videos.len() == 1 && p.videos[0].nombre == "Mi primer video"
+    manda(mut p, .Trabaja)
+    cruza(mut p, mut m)
+    assert m.fila.pausa && !p.trabaja
+    manda(mut p, .Cupo { mas: false })
+    cruza(mut p, mut m)
+    assert m.fila.cupo == 4 && p.fila.cupo == 4
+}
+
+test "bajar un video terminado sale del panel, y en la muestra no promete nada" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let m = mesa.Mesa.nueva()
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "encarga", nombre: "Uno" })
+    cruza(mut p, mut m)
+    let antes = p.salen.len()
+    manda(mut p, .Baja { id: 0 })
+    assert p.salen.len() == antes + 1 && p.salen[antes].contains("\"baja\"")
+    let q = lleno()
+    manda(mut q, .Baja { id: 0 })
+    assert q.salen.len() == 0 && q.aviso.starts_with("Es una muestra")
+}
+
+test "con un agente de verdad se ve qué hace y por dónde va, sin pasos inventados" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let m = mesa.Mesa.nueva()
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "encarga", nombre: "Uno" })
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "toma", quien: "s1" })
+    cruza(mut p, mut m)
+    assert p.videos[0].ahora() == "Abriendo el encargo" && p.videos[0].lleva("Montaje") == "Empezando"
+    let _ = dale(mut p, mut m, escribe("s1", 0, "Hola"))
+    cruza(mut p, mut m)
+    assert p.videos[0].ahora() == "Pensando lo que sigue" && p.videos[0].lleva("Montaje") == "Montaje, versión 1"
+    let hechos: u64 = 0
+    for i in 0..OFICIOS { if p.videos[0].avance_de(i) >= 1.0 { hechos += 1 } }
+    assert hechos == 1
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "mira", quien: "s1", que: "Mirando la escena 1", escena: 1 })
+    cruza(mut p, mut m)
+    assert p.videos[0].ahora() == "Mirando la escena 1"
+}
+
+test "al pedir un cambio, el aviso dice quién lo va a atender" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let m = mesa.Mesa.nueva()
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "encarga", nombre: "Uno" })
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "toma", quien: "s1" })
+    let _ = dale(mut p, mut m, escribe("s1", 0, "Hola"))
+    cruza(mut p, mut m)
+    manda(mut p, .Ir { id: 0 })
+    p.pedido.set("Más grande")
+    manda(mut p, .Pide)
+    assert p.aviso == "Pedido anotado: lo atiende quien tiene este video"
+    cruza(mut p, mut m)
+    assert m.videos[0].atender.len() == 1
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "encarga", nombre: "Dos" })
+    cruza(mut p, mut m)
+    manda(mut p, .Ir { id: 1 })
+    p.pedido.set("Más corto")
+    manda(mut p, .Pide)
+    assert p.aviso == "Pedido anotado: lo atiende el próximo editor libre"
+}
+
+test "lo que escribe un agente se ve, y lo que toca la persona se guarda solo" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let m = mesa.Mesa.nueva()
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "encarga", nombre: "Uno" })
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "toma", quien: "s1" })
+    let _ = dale(mut p, mut m, escribe("s1", 0, "Hola"))
+    cruza(mut p, mut m)
+    assert p.videos[0].plan.escenas[0].texto == "Hola" && p.editores.len() == 1
+    manda(mut p, .Ir { id: 0 })
+    manda(mut p, .Mira { v: .Mesa })
+    p.videos[0].elegida = 0
+    manda(mut p, .Quita)
+    assert p.videos[0].sucio && p.videos[0].plan.escenas.len() == 1
+    cruza(mut p, mut m)
+    assert m.videos[0].version == 2 && m.videos[0].plan.escenas.len() == 1 && !p.videos[0].sucio && p.videos[0].version == 2
+    // Y el cambio de la persona se puede deshacer.
+    manda(mut p, .Vuelve { n: p.videos[0].diario.len() - 1 })
+    cruza(mut p, mut m)
+    assert m.videos[0].plan.escenas.len() == 2
+}
+
+test "si el agente escribió primero, queda lo de la persona y lo del agente no se pierde" {
+    let p = Panel.nuevo(1440.0, 900.0)
+    let m = mesa.Mesa.nueva()
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "encarga", nombre: "Uno" })
+    let _ = dale(mut p, mut m, mesa.Pedido { orden: "toma", quien: "s1" })
+    let _ = dale(mut p, mut m, escribe("s1", 0, "Hola"))
+    cruza(mut p, mut m)
+    manda(mut p, .Ir { id: 0 })
+    manda(mut p, .Mira { v: .Mesa })
+    manda(mut p, .Quita)
+    let _ = dale(mut p, mut m, escribe("s1", 1, "Del agente"))
+    cruza(mut p, mut m)
+    cruza(mut p, mut m)
+    assert m.videos[0].version == 3 && m.videos[0].plan.escenas.len() == 1
+    assert !p.videos[0].sucio && p.videos[0].version == 3
+    let hay = false
+    for d in m.videos[0].diario { if d.version == 2 { hay = true } }
+    assert hay
+}
+
+test "sin videos, o con el último retirado, la mesa no se abre" {
+    let p = Panel.nuevo(1232.0, 628.0)
+    p.pone(mesa.Mesa.nueva())
+    manda(mut p, .Mira { v: .Mesa })
+    assert p.vista == .Sala && p.aviso != ""
+    manda(mut p, .Mira { v: .Sala })
+    assert p.vista == .Sala && p.aviso == ""
+
+    let q = Panel.nuevo(1232.0, 628.0)
+    let _ = q.fila.retira(q.abierto)
+    manda(mut q, .Mira { v: .Mesa })
+    assert q.vista == .Sala && q.aviso != ""
+}

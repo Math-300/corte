@@ -1,0 +1,112 @@
+/// (Corte) Lo que la tabla de cuadros no dice y hace falta para poner una grabación en su sitio: cómo se gira, desde
+/// dónde cuenta el tiempo y de qué color es. Va aparte para no tocar más el archivo de bloodstream.
+namespace bloodstream
+
+const BOX_TKHD: u32 = 0x746B6864u32
+const BOX_EDTS: u32 = 0x65647473u32
+const BOX_ELST: u32 = 0x656C7374u32
+const BOX_COLR: u32 = 0x636F6C72u32
+/// `dvcC` y `dvvC`: qué Dolby Vision trae.
+const BOX_DVCC: u32 = 0x64766343u32
+const BOX_DVVC: u32 = 0x64767643u32
+const COLR_NCLX: u32 = 0x6E636C78u32
+const COLR_NCLC: u32 = 0x6E636C63u32
+
+@derive(Copy, Eq)
+pub struct Mp4More {
+    /// Cuartos de vuelta a la derecha con que hay que mostrarla: de 0 a 3. 9 es un espejo o un giro suelto.
+    pub turn: u64 = 0
+    /// El punto de la pista que cae en el segundo cero, en sus propias unidades.
+    pub from: i64 = 0
+    /// Lo que espera antes de empezar y lo que dura (0: toda), en unidades de la película (`mp4_movie_scale`).
+    pub wait: u64 = 0
+    pub lasts: u64 = 0
+    /// Cuántos tramos trae la lista de ediciones. Con más de uno no basta con `from`.
+    pub edits: u64 = 0
+    /// Códigos de color de la norma (H.273). Cero: el archivo no lo dice.
+    pub transfer: u32 = 0
+    pub matrix: u32 = 0
+    pub full: bool = false
+    /// Dolby Vision sin una imagen normal debajo (perfil 5): sus colores solo los entiende un aparato Dolby.
+    pub dolby_solo: bool = false
+}
+
+/// La matriz de `tkhd`: solo se reconocen los cuartos de vuelta.
+priv fn read_tkhd(data: [u8], b: Mp4Box, mut m: Mp4More) {
+    let at = b.payload_start + (if b.box_end > b.payload_start && data[b.payload_start] == 1u8 { 52u64 } else { 40u64 })
+    if at + 20u64 > b.box_end { return }
+    let one = 0x10000u32
+    let less = 0xFFFF0000u32
+    let v = [be_u32(data, at), be_u32(data, at + 4), be_u32(data, at + 12), be_u32(data, at + 16)]
+    m.turn = if v == [one, 0u32, 0u32, one] { 0u64 }
+        else if v == [0u32, one, less, 0u32] { 1u64 }
+        else if v == [less, 0u32, 0u32, less] { 2u64 }
+        else if v == [0u32, less, one, 0u32] { 3u64 }
+        else { 9u64 }
+}
+
+/// La lista de ediciones: esperas al principio y el tramo que se muestra.
+priv fn read_edts(data: [u8], b: Mp4Box, mut m: Mp4More) {
+    let (rc, e) = read_mp4_box(data, b.payload_start, b.box_end)
+    if rc < 0 || e.box_type != BOX_ELST || e.box_end - e.payload_start < 8u64 { return }
+    let long = data[e.payload_start] == 1u8
+    let size = if long { 20u64 } else { 12u64 }
+    let count = be_u32(data, e.payload_start + 4).to_u64()
+    if count > (e.box_end - e.payload_start - 8u64) / size { return }
+    for i in 0u64..count {
+        let at = e.payload_start + 8 + i * size
+        let lasts = if long { be_u64(data, at) } else { be_u32(data, at).to_u64() }
+        let high = be_u32(data, if long { at + 8 } else { at + 4 })
+        // Un inicio de -1 es una espera: no muestra nada.
+        if high == 0xFFFFFFFFu32 {
+            if m.edits == 0u64 { m.wait += lasts }
+            continue
+        }
+        m.edits += 1
+        // Otra velocidad tampoco se puede poner con un solo comienzo.
+        if be_u32(data, at + size - 4) != 0x10000u32 { m.edits += 1 }
+        if m.edits > 1u64 { continue }
+        m.from = if long { be_u64(data, at + 8).to_i64() } else { high.to_i64() }
+        m.lasts = lasts
+    }
+}
+
+/// Las cajas de color (`colr` y las de Dolby Vision) de la primera entrada de video.
+priv fn read_colr(data: [u8], stsd: ByteSpan, mut m: Mp4More) {
+    let (rc, entry) = read_mp4_box(data, stsd.start + 8, stsd.end)
+    if rc < 0 { return }
+    let pos = entry.payload_start + 78
+    while pos + 8u64 <= entry.box_end {
+        let (crc, child) = read_mp4_box(data, pos, entry.box_end)
+        if crc < 0 { return }
+        let at = child.payload_start
+        if child.box_type == BOX_COLR && child.box_end - at >= 10u64 {
+            let kind = be_u32(data, at)
+            if kind == COLR_NCLX || kind == COLR_NCLC {
+                m.transfer = be_u16(data, at + 6).to_u32()
+                m.matrix = be_u16(data, at + 8).to_u32()
+                m.full = kind == COLR_NCLX && child.box_end - at >= 11u64 && (data[at + 10] & 0x80u8) != 0u8
+            }
+        }
+        // El último medio byte del quinto dice con qué es compatible la imagen de base. Cero: con nada.
+        if (child.box_type == BOX_DVCC || child.box_type == BOX_DVVC) && child.box_end - at >= 5u64 { m.dolby_solo = (data[at + 4] >> 4u8) == 0u8 }
+        pos = child.box_end
+    }
+}
+
+/// Las unidades por segundo de la película (`mvhd`), que son las de la lista de ediciones. Cero si no las dice.
+pub fn mp4_movie_scale(data: [u8]) -> u64 {
+    let pos = 0u64
+    let end = data.len()
+    while pos < end {
+        let (rc, b) = read_mp4_box(data, pos, end)
+        if rc < 0 { return 0u64 }
+        if b.box_type == FOURCC_MOOV { pos = b.payload_start; end = b.box_end; continue }
+        if b.box_type == 0x6D766864u32 {
+            let at = b.payload_start + (if b.box_end > b.payload_start && data[b.payload_start] == 1u8 { 20u64 } else { 12u64 })
+            return if at + 4u64 <= b.box_end { be_u32(data, at).to_u64() } else { 0u64 }
+        }
+        pos = b.box_end
+    }
+    0u64
+}

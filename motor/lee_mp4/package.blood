@@ -1,0 +1,2 @@
+/// Lee la tabla de cuadros y sonido de un MP4 o MOV.
+Package { name: "bloodstream", version: "0.1.0", src: ".", caps: [] }

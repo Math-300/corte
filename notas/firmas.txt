@@ -1,0 +1,248 @@
+# Firmas del motor que usa app/ (sacadas del codigo, no editar a mano)
+
+## gfx/scene.blood
+namespace kilat.gfx
+
+
+/// sRGB, 0 to 1, not premultiplied.
+@derive(Copy, Eq)
+pub struct Color { pub r: f32, pub g: f32, pub b: f32, pub a: f32 }
+
+@derive(Copy, Eq)
+pub struct Stop { pub at: f32, pub color: Color }
+
+@derive(Copy, Eq)
+pub enum Spread { Pad, Repeat, Reflect }
+
+/// What a shape is filled with. `mat` maps the paint's own space to the space of the shape's path.
+/// Gradients mix premultiplied colors, as CSS does. `premul: false` mixes plain colors, as SVG and canvas do.
+@derive(Eq)
+pub enum Paint {
+    Solid { color: Color }
+    Linear { x0: f32, y0: f32, x1: f32, y1: f32, stops: Vec<Stop>, spread: Spread, premul: bool, mat: kilat.geom.Mat }
+    /// From the circle (fx, fy, fr) to the circle (cx, cy, r), as in SVG and canvas.
+    Radial { fx: f32, fy: f32, fr: f32, cx: f32, cy: f32, r: f32, stops: Vec<Stop>, spread: Spread, premul: bool, mat: kilat.geom.Mat }
+    /// `from` in radians, 0 is to the right, clockwise. Stops run 0 to 1 over the full turn.
+    Conic { cx: f32, cy: f32, from: f32, stops: Vec<Stop>, spread: Spread, premul: bool, mat: kilat.geom.Mat }
+    /// Image pixels are the paint's own space. Outside the image is empty on an axis that does not repeat.
+    /// `drawn` says that the image is a drawing kept as pixels, which Skia samples more finely.
+    Pattern { image: u32, repeat_x: bool, repeat_y: bool, smooth: bool, alpha: f32, mat: kilat.geom.Mat, drawn: bool = false }
+}
+
+@derive(Copy, Eq)
+pub enum Cap { Butt, Round, Square }
+@derive(Copy, Eq)
+pub enum Join { Miter, Round, Bevel }
+
+@derive(Eq)
+pub struct Stroke {
+    pub width: f32
+    pub cap: Cap = .Butt
+    pub join: Join = .Miter
+    pub miter: f32 = 4.0
+    /// Empty for a solid line. The caller has already doubled an odd list.
+    pub dash: Vec<f32> = []
+    pub dash_offset: f32 = 0.0
+    /// How far out of its path a browser lets it reach, when that is known.
+    pub room: Option<f32> = .None
+}
+
+/// How a shape or a layer lands on what is below it. `Over` to `Luminosity` are the CSS blend modes. The rest are canvas and mask operators.
+@derive(Copy, Eq)
+pub enum Blend {
+    Over, Multiply, Screen, Overlay, Darken, Lighten, ColorDodge, ColorBurn, HardLight, SoftLight, Difference, Exclusion, Hue, Saturation, Color, Luminosity
+    Plus, Copy, DstIn, DstOut, DstOver, DstAtop, SrcIn, SrcOut, SrcAtop, Xor
+}
+
+/// x, y, width, height, then the corner radii (x, y) from top left, clockwise.
+@derive(Copy, Eq)
+pub struct RRect {
+    pub x: f32, pub y: f32, pub w: f32, pub h: f32
+    pub tlx: f32 = 0.0, pub tly: f32 = 0.0, pub trx: f32 = 0.0, pub try_: f32 = 0.0
+    pub brx: f32 = 0.0, pub bry: f32 = 0.0, pub blx: f32 = 0.0, pub bly: f32 = 0.0
+}
+
+/// Inputs of a filter node: a node index, or one of these.
+pub const SOURCE: i32 = -1
+pub const SOURCE_ALPHA: i32 = -2
+
+/// One step of a filter graph. Lengths are in the space of `Layer.mat`.
+@derive(Eq)
+pub enum FilterOp {
+    Blur { sx: f32, sy: f32 }
+    /// 4 rows of 5, on plain (not premultiplied) 0..1 colors.
+    Matrix { m: Vec<f32> }
+    Offset { dx: f32, dy: f32 }
+    Flood { color: Color }
+    DropShadow { dx: f32, dy: f32, sx: f32, sy: f32, color: Color }
+    /// `a` is the top input, `b` the bottom one.
+    Mix { blend: Blend }
+    Arithmetic { k1: f32, k2: f32, k3: f32, k4: f32 }
+    /// Paints `a`, then `b`, then `more` in order.
+    Merge { more: Vec<i32> }
+    /// Per channel r, g, b, a: 256 output levels each, 1024 bytes in all, on plain colors.
+    Table { lut: Vec<u8> }
+    /// SVG feTurbulence.
+    Turbulence { fx: f32, fy: f32, octaves: u32, seed: f32, fractal: bool, stitch: bool }
+    /// SVG feDisplacementMap: `a` is moved, `b` is the map. Channels: 0 r, 1 g, 2 b, 3 a.
+    Displace { scale: f32, x: u32, y: u32 }
+    Morph { rx: f32, ry: f32, dilate: bool }
+    /// SVG feConvolveMatrix, in pixels. `k` is `w` wide, turned around already and divided. `edge`: 0 repeats the edge pixels, 1 starts over, 2 takes what is there.
+    Convolve { w: u32, h: u32, k: Vec<f32>, bias: f32, tx: i32, ty: i32, edge: u32, keep: bool }
+    /// Repeats the node's crop rectangle of `a`.
+    Tile { x: f32, y: f32, w: f32, h: f32 }
+    Image { image: u32, x: f32, y: f32, w: f32, h: f32 }
+    /// SVG feDiffuseLighting and feSpecularLighting: `a` is a height map in its alpha. `k` is the reflection constant.
+    Light { from: LightFrom, shine: Shine, depth: f32, k: f32, color: Color }
+}
+/// Where the light of a lighting filter comes from. The direction of a `Far` light points to it, a spot looks from its place along (dx, dy, dz).
+@derive(Copy, Eq)
+pub enum LightFrom {
+    Far { x: f32, y: f32, z: f32 }
+    Point { x: f32, y: f32, z: f32 }
+    Spot { x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, fall: f32, cone: f32 }
+}
+@derive(Copy, Eq)
+pub enum Shine { Diffuse, Specular { power: f32 } }
+
+@derive(Eq)
+pub struct FilterNode {
+    pub op: FilterOp
+    pub a: i32 = SOURCE
+    pub b: i32 = SOURCE
+    /// Work in linearRGB (the SVG default). CSS filter functions work in sRGB.
+    pub linear: bool = false
+    /// The primitive subregion: x, y, w, h. Empty means no crop.
+    pub crop: Vec<f32> = []
+}
+
+/// Everything up to the matching `Pop` is drawn into its own transparent surface, filtered, then put down with `blend` and `opacity`.
+@derive(Eq)
+pub struct Layer {
+    pub opacity: f32 = 1.0
+    pub blend: Blend = .Over
+    /// Runs in order and the last node is the result. Empty means no filter.
+    pub filter: Vec<FilterNode> = []
+    /// The filter's space to pixels.
+    pub mat: kilat.geom.Mat = kilat.geom.Mat {}
+    /// Turn the surface into alpha = luminance x alpha before it lands (SVG `mask`, with `blend: DstIn`).
+    pub luma: bool = false
+    /// Start from the filtered pixels below, instead of an empty surface (`backdrop-filter`).
+    pub backdrop: Vec<FilterNode> = []
+    /// Where the backdrop shows: the border box in the space of `mat`. Without a size it fills the clip.
+    pub within: RRect = RRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    /// A layer of the page. It is filled and rounded on its own even if it holds a single shape.
+    pub sheet: bool = false
+    /// Holds only layers, which are added up (`Plus`) in 16 bits and rounded once.
+    pub sum: bool = false
+    /// `a`, `b`, `c` and `d` of the filter's map to the last digit, and whether something moved the space between the filter around this one and this one.
+    pub turn: [f32; 4] = [1.0, 0.0, 0.0, 1.0]
+    pub apart: bool = false
+}
+
+/// One glyph: an outline registered with `Raster.add_outline`, at a pen position in the space of the op's `mat`.
+@derive(Copy, Eq)
+pub struct Glyph { pub outline: u32, pub x: f32, pub y: f32 }
+
+@derive(Eq)
+pub enum Op {
+    /// `boxed`: the path is an upright box from the start and no path that turned out to be one. Skia gives those other edges.
+    Fill { path: kilat.geom.Path, even_odd: bool, mat: kilat.geom.Mat, paint: Paint, blend: Blend, boxed: bool = false }
+    Line { path: kilat.geom.Path, stroke: Stroke, mat: kilat.geom.Mat, paint: Paint, blend: Blend, boxed: bool = false }
+    Box { rect: RRect, mat: kilat.geom.Mat, paint: Paint }
+    /// The ring between two rounded boxes (a CSS border of one color).
+    Ring { outer: RRect, inner: RRect, mat: kilat.geom.Mat, paint: Paint }
+    /// Glyph outlines are in font units. `scale` takes them to the space of `mat`.
+    Text { glyphs: Vec<Glyph>, scale: f32, mat: kilat.geom.Mat, paint: Paint }
+    /// The source rectangle in image pixels goes to the box, clipped to its corners.
+    /// `hard`: each pixel is in or out, by its middle.
+    Picture { image: u32, sx: f32, sy: f32, sw: f32, sh: f32, to: RRect, smooth: bool, alpha: f32, mat: kilat.geom.Mat, blend: Blend, hard: bool = false }
+    /// A blurred box. Outer shadows are not drawn inside `hole`. Inset shadows are drawn inside `hole` and outside `rect`.
+    Shadow { rect: RRect, hole: RRect, sigma: f32, inset: bool, color: Color, mat: kilat.geom.Mat }
+    /// `crisp` keeps or drops whole pixels, by their centers.
+    Clip { path: kilat.geom.Path, even_odd: bool, mat: kilat.geom.Mat, crisp: bool = false }
+    /// `drawn`: what is inside ends here by itself, as one drawing or as a layer that the compositor of a browser cuts. Skia has another way with parts of pixels there than at a clip.
+    ClipBox { rect: RRect, mat: kilat.geom.Mat, drawn: bool = false }
+    Push { layer: Layer }
+    /// Ends the last `Clip`, `ClipBox` or `Push`.
+    Pop
+}
+
+/// A frame as a list of drawing steps, back to front.
+pub struct Scene { pub ops: Vec<Op> }
+pub fn Scene.new() -> Scene { Scene { ops: [] } }
+
+/// RGBA, 8 bits, premultiplied, top row first.
+pub struct Image { pub w: u32, pub h: u32, pub px: Vec<u8> }
+
+## geom
+16:pub struct Path {
+23:pub fn Path.new() -> Path { Path { verbs: [], pts: [] } }
+24:pub fn Path.move_to(mut p: Path, x: f32, y: f32) {
+29:pub fn Path.line_to(mut p: Path, x: f32, y: f32) {
+34:pub fn Path.quad_to(mut p: Path, x1: f32, y1: f32, x: f32, y: f32) {
+41:pub fn Path.cubic_to(mut p: Path, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+50:pub fn Path.conic_to(mut p: Path, x1: f32, y1: f32, x: f32, y: f32, w: f32) {
+56:pub fn Path.add(mut p: Path, q: Path) {
+61:pub fn Path.close(mut p: Path) { p.verbs.push(CLOSE) }
+64:pub fn Path.bounds(p: Path) -> [f32; 4] {
+94:pub fn conic_at(a: f32, b: f32, c: f32, w: f32, t: f32) -> f32 { let u = 1.0 - t; (u * u * a + 2.0 * u * t * w * b + t * t * c) / (u * u + 2.0 * u * t * w + t * t) }
+115:pub struct Mat {
+127:pub fn Mat.id() -> Mat { Mat {} }
+128:pub fn Mat.shift(x: f32, y: f32) -> Mat { Mat { e: x, f: y } }
+129:pub fn Mat.scale(x: f32, y: f32) -> Mat { Mat { a: x, d: y } }
+130:pub fn Mat.affine(m: Mat) -> bool { m.g == 0.0 && m.h == 0.0 && m.i == 1.0 }
+132:pub fn Mat.mul(m: Mat, n: Mat) -> Mat {
+145:pub fn Mat.det(m: Mat) -> f32 {
+149:pub fn Mat.invert(m: Mat) -> Option<Mat> {
+170:pub fn Mat.w(m: Mat, x: f32, y: f32) -> f32 { m.g * x + m.h * y + m.i }
+171:pub fn Mat.x(m: Mat, x: f32, y: f32) -> f32 {
+175:pub fn Mat.y(m: Mat, x: f32, y: f32) -> f32 {
+pub struct Mat {
+    pub a: f32 = 1.0
+    pub b: f32 = 0.0
+    pub c: f32 = 0.0
+    pub d: f32 = 1.0
+    pub e: f32 = 0.0
+    pub f: f32 = 0.0
+    pub g: f32 = 0.0
+    pub h: f32 = 0.0
+    pub i: f32 = 1.0
+}
+
+## Raster
+pub fn Raster.count_costs(mut r: Raster) { r.store.costs.on = true }
+pub fn Raster.costs(r: Raster) -> Vec<str> {
+pub fn Raster.new() -> Raster { Raster { store: Store.new(), last: Last.new(), bench: Bench.new() } }
+pub fn Raster.add_outline(mut r: Raster, move path: kilat.geom.Path) -> u32 { r.add_letter(move path, 0) }
+pub fn Raster.add_letter(mut r: Raster, move path: kilat.geom.Path, way: u8) -> u32 {
+pub fn Raster.add_image(mut r: Raster, move image: Image) -> u32 {
+pub fn Raster.add_blank(mut r: Raster, w: u32, h: u32) -> u32 {
+pub fn Raster.set_image(mut r: Raster, id: u32, move image: Image) { let key = image.key(); r.set_known(id, move image, key) }
+pub fn Raster.set_blank(mut r: Raster, id: u32, w: u32, h: u32) { r.set_known(id, Image.blank(w, h), blank_key(w, h)) }
+pub fn Raster.set_known(mut r: Raster, id: u32, move image: Image, key: u64) {
+pub fn Raster.set_later(mut r: Raster, id: u32, key: u64, solid: bool) { let i = id.to_u64(); r.store.pics[i].version = key; r.store.pics[i].sum = Sum.of(key); r.store.pics[i].opaque = .Some(solid) }
+pub fn Raster.set_film(mut r: Raster, id: u32, move image: Image, key: u64, solid: bool) { r.set_known(id, move image, key); r.store.pics[id.to_u64()].opaque = .Some(solid) }
+pub fn Raster.set_same(mut r: Raster, id: u32, as_in: u32) { r.store.pics[id.to_u64()] = r.store.pics[as_in.to_u64()].clone() }
+pub fn Raster.part(mut r: Raster, from: u32, to: u32, needed: bool) {
+pub fn Raster.empty(mut r: Raster, id: u32) {
+pub fn Raster.lift(mut r: Raster, id: u32) -> Image { std.mem.replace(mut r.store.pics[id.to_u64()].base, Image.blank(0, 0)) }
+pub fn Raster.extent(r: Raster, id: u32) -> (u32, u32) { let i = id.to_u64(); (r.store.pics[i].base.w, r.store.pics[i].base.h) }
+pub fn Raster.size(r: Raster, id: u32) -> u64 { let i = id.to_u64(); r.store.pics[i].base.w.to_u64() * r.store.pics[i].base.h.to_u64() * 4 }
+pub fn Raster.painted(r: Raster, id: u32) -> u64 { r.store.pics[id.to_u64()].painted }
+pub fn Raster.expect(mut r: Raster, id: u32, ops: [Op], fresh: bool) { let n = r.count(id, ops, fresh, 0, 0); r.expect_count(id, n) }
+pub fn Raster.count(r: Raster, id: u32, ops: [Op], fresh: bool, open: u64, left: u64) -> Count {
+pub fn Raster.expect_count(mut r: Raster, id: u32, n: Count) {
+pub fn Raster.know_pixels(mut r: Raster, id: u32) { let i = id.to_u64(); let key = r.store.pics[i].base.key(); r.store.pics[i].version = key; r.store.pics[i].sum = Sum.of(key); r.store.pics[i].left = 0 }
+pub fn Raster.as_sheet(mut r: Raster, id: u32) { r.store.pics[id.to_u64()].sheet = true }
+pub fn Raster.version_of(r: Raster, id: u32) -> u64 { r.store.pics[id.to_u64()].version }
+pub fn Raster.key(r: Raster, ops: [Op], w: u32, h: u32, background: Color) -> u64 { mix(mix(blank_key(w, h), r.steps_key(ops)), premul(background).to_u64()) }
+pub fn Raster.hides(mut r: Raster, id: u32) -> bool { r.store.pics[id.to_u64()].hides() }
+pub fn Raster.image(r: Raster, id: u32) -> view Image { r.store.pics[id.to_u64()].base }
+pub fn Raster.fill(mut r: Raster, scene: Scene, id: u32, over: bool) needs { std.tasks.Tasks } {
+pub fn Raster.slim(mut r: Raster) { r.store.keep.room = 48 * 1024 * 1024; r.store.keep.step(); r.store.spare = [] }
+pub fn Raster.forget(mut r: Raster) { r.last = Last.new(); r.bench = Bench.new(); r.store.keep = Keep.new() }
+pub fn Raster.kept(r: Raster) -> Vec<bool> { r.last.kept.clone() }
+pub fn Raster.all_kept(r: Raster) -> Vec<bool> { Vec.filled<bool>(r.last.keys.len(), true) }
+pub fn Raster.render(mut r: Raster, scene: Scene, w: u32, h: u32, background: Color, mut out: Vec<u8>) needs { std.tasks.Tasks } {
+pub fn Raster.look(r: Raster, ops: [Op], w: u32, h: u32, background: Color) -> Look {

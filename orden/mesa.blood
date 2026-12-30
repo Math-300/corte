@@ -1,0 +1,255 @@
+/// La mesa en disco. `mesa.json` guarda el estado, un candado evita que dos agentes se pisen y cada plan escrito queda
+/// además en `planes/`, para volver atrás. Aquí se lee, se decide (`mesa`) y se guarda; nada más toca esa carpeta.
+namespace orden
+
+fn ahora_ms() -> u64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns / 1000000).to_u64() }
+
+fn mala(dice: str) -> mesa.Respuesta { mesa.Respuesta { bien: false, dice: "$dice" } }
+
+fn lee_mesa(carpeta: str) -> Result<mesa.Mesa, str> needs { std.sys.Fs } {
+    let ruta = "$carpeta/mesa.json"
+    if !(std.sys.Fs.exists(ruta) ?? false) { return .Ok(mesa.Mesa.nueva()) }
+    let bytes = try { std.sys.Fs.read(ruta)? } catch { _ => { return .Err("no se pudo leer $ruta") } }
+    // Un archivo dañado no se pisa: ahí está el trabajo de todos.
+    try { .Ok(std.json.decode_bytes<mesa.Mesa>(bytes)?) } catch { _ => .Err("$ruta está dañado y no se toca: revíselo o quítelo") }
+}
+
+/// Los archivos que nombra un plan.
+fn rutas_de(plan: corte.Plan, mut van: Vec<str>) {
+    if plan.palabras.len() > 0 { van.push("${plan.palabras}") }
+    for e in plan.escenas { if e.toma.len() > 0 { van.push("${e.toma}") } }
+}
+/// ¿Hay en la mesa un video con esta grabación?
+fn en_la_mesa(m: mesa.Mesa, ruta: str) -> bool {
+    for v in m.videos {
+        if v.retirado { continue }
+        if v.toma == ruta { return true }
+        for e in v.plan.escenas { if e.toma == ruta { return true } }
+    }
+    false
+}
+/// El primer archivo del plan que ese video nunca ha usado. Desde el panel no se puede traer uno nuevo: si se pudiera, cualquiera
+/// con el panel abierto vería otros videos del equipo. Las versiones viejas cuentan, porque deshacer trae lo suyo.
+fn archivo_nuevo(carpeta: str, m: mesa.Mesa, id: u64, plan: corte.Plan) -> Option<str> needs { std.sys.Fs } {
+    if !m.hay(id) { return .None }
+    let van: Vec<str> = []
+    rutas_de(plan, mut van)
+    let valen: Vec<str> = ["${m.videos[id].toma}"]
+    rutas_de(m.videos[id].plan, mut valen)
+    let v = m.videos[id].version
+    for r in van {
+        while !valen.contains(r) {
+            if v == 0 { return .Some("$r") }
+            let viejo: Option<corte.Plan> = try { .Some(std.json.decode_bytes<corte.Plan>(std.sys.Fs.read("$carpeta/planes/$id-$v.json")?)?) } catch { _ => .None }
+            if viejo is .Some(p) { rutas_de(p, mut valen) }
+            v -= 1
+        }
+    }
+    .None
+}
+/// Al retirar un video se borra lo que se hizo con él: versiones, fotos, MP4 y copias. La grabación original no se toca.
+fn olvida(carpeta: str, id: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for sub in ["planes", "cuadros", "videos"] {
+        let casa = "$carpeta/$sub"
+        if !std.sys.Fs.exists(casa)? { continue }
+        for d in std.sys.Fs.list(casa)? { if d.name.starts_with("$id-") { std.sys.Fs.remove("$casa/${d.name}")? } }
+    }
+    // Si la copiadora está trabajando, ella misma lo nota y barre al terminar.
+    std.sys.Fs.make_dir_all("$carpeta/copias")?
+    if std.sys.Fs.try_lock_path("$carpeta/copias/candado")? is .Some(candado) {
+        let falla: Option<std.sys.IoError> = try { barre(carpeta)?; .None } catch { e => .Some(e) }
+        candado.release()
+        if falla is .Some(e) { fail e }
+    }
+}
+
+/// Un pedido completo, con el candado puesto.
+fn atiende(carpeta: str, p: mesa.Pedido) -> mesa.Respuesta needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$carpeta/planes")?
+    std.sys.Fs.with_lock("$carpeta/mesa.candado", .Exclusive) {
+        let m = match lee_mesa(carpeta) { .Ok(m) => m.clone(), .Err(e) => { return mala(e) } }
+        let antes = m.rev
+        let r = m.atiende(p, ahora_ms())
+        if p.orden != "ver" || m.rev != antes { std.sys.Fs.write_atomic("$carpeta/mesa.json", std.bytes.of_str(std.json.encode(m)))? }
+        if p.orden == "escribe" && r.bien {
+            if p.plan is .Some(plan) { std.sys.Fs.write("$carpeta/planes/${p.id}-${m.videos[p.id].version}.json", std.bytes.of_str(std.json.encode(plan)))? }
+        }
+        r
+    }?
+}
+
+/// `corte mesa <carpeta>`: el pedido entra en JSON por la entrada y la respuesta sale en JSON.
+fn mesa_orden(carpeta: str) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError, kilat.font.Error } {
+    let entra = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut entra)? > 0 { }
+    let bytes = entra.into_vec()
+    let p = try { std.json.decode_bytes<mesa.Pedido>(bytes)? } catch { e => { responde(mala("el pedido no se entiende: ${e.format_in(bytes)}"))?; return } }
+    // Sin firma, lo pide la persona desde el panel.
+    if p.quien == "" {
+        if p.orden == "encarga" && p.toma != "" { responde(mala("desde el panel no se da la ruta de una grabación: pídasela a un agente"))?; return }
+        if p.orden == "escribe" { if p.plan is .Some(plan) {
+            match lee_mesa(carpeta) {
+                .Ok(m) => { if archivo_nuevo(carpeta, m, p.id, plan) is .Some(r) { responde(mala("ese video no usa el archivo $r"))?; return } }
+                .Err(e) => { responde(mala(e))?; return }
+            }
+        } }
+    }
+    if p.orden == "vuelve" {
+        // Volver es escribir otra vez un plan guardado: también queda en el historial y también se puede deshacer.
+        let viejo = try { std.json.decode_bytes<corte.Plan>(std.sys.Fs.read("$carpeta/planes/${p.id}-${p.n}.json")?)? } catch { _ => { responde(mala("la versión ${p.n} ya no está guardada"))?; return } }
+        p.plan = .Some(viejo.clone())
+        p.orden = "escribe"
+    }
+    if p.orden == "escribe" {
+        let crudo = try { std.json.decode_bytes<std.json.Value>(bytes)? } catch { _ => std.json.Value.Null }
+        if crudo is .Object { keys, values } {
+            for i in 0..keys.len() {
+                if keys[i] == "plan" { if clave_ajena(values[i]) is .Some(k) { responde(mala("el plan no se entiende: nadie usa la clave «$k»"))?; return } }
+            }
+        }
+        if p.plan is .Some(plan) {
+            match prepara(plan)? {
+                .Ok((limpio, avisos)) => { p.plan = .Some(limpio.clone()); p.avisos = avisos.clone() }
+                .Err(e) => { responde(mala(e))?; return }
+            }
+        }
+    }
+    let r = atiende(carpeta, p)?
+    if p.orden == "retira" && r.bien { olvida(carpeta, p.id)? }
+    if r.mesa is .Some(m) {
+        // El panel dibuja los subtítulos con las palabras de la voz, que viven en su propio archivo.
+        let llena = m.clone()
+        for i in 0..llena.videos.len() {
+            if llena.videos[i].retirado || llena.videos[i].plan.palabras.len() == 0 { continue }
+            if lee_palabras(llena.videos[i].plan.palabras) is .Ok(ds) { llena.videos[i].plan.reparte(ds.clone()) }
+        }
+        r.mesa = .Some(move llena)
+    }
+    responde(r)?
+}
+fn responde(r: mesa.Respuesta) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("${std.json.encode(r)}\n")? }
+
+/// El plan limpio como se guarda, y lo que dicen de él las reglas. Las palabras de la voz no se guardan en el plan: salen de su archivo.
+fn prepara(plan: corte.Plan) -> Result<(corte.Plan, Vec<mesa.Aviso>), str> needs { std.sys.Fs } fails { std.sys.IoError, kilat.font.Error } {
+    let limpio = plan.clone()
+    suelta_calculado(mut limpio)
+    let vivo = limpio.clone()
+    if vivo.palabras.len() > 0 {
+        match lee_palabras(vivo.palabras) {
+            .Ok(ds) => vivo.reparte(ds.clone())
+            .Err(e) => { return .Err("palabras «${vivo.palabras}»: $e") }
+        }
+    }
+    let .Some(est) = corte.estilo(vivo.estilo) else { return .Err("no existe el estilo «${vivo.estilo}»") }
+    let l = corte.Lienzo.abrir(fuentes())?
+    l.cintas = corte.cintas_de(vivo)
+    let avisos: Vec<mesa.Aviso> = []
+    for h in corte.revisa(vivo, est, mut l) { avisos.push(mesa.Aviso { falta: h.falta, escena: h.escena, que: "${h.que}" }) }
+    .Ok((limpio, avisos))
+}
+
+/// Qué video de la mesa se está haciendo, para avisar cuánto lleva y parar si alguien lo toca.
+struct Puesta { carpeta: str, id: u64 }
+fn Puesta.sigue(x: Puesta, parte: u64) -> bool needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    atiende(x.carpeta, mesa.Pedido { orden: "late", id: x.id, n: parte })?.bien
+}
+
+/// `corte maquina <carpeta>`: hace los videos aprobados, uno tras otro, y termina cuando no queda ninguno.
+/// Se puede abrir más de una a la vez: la mesa no deja pasar de `renders`.
+fn maquina(carpeta: str) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError, kilat.font.Error } {
+    std.sys.Fs.make_dir_all("$carpeta/videos")?
+    while true {
+        let r = atiende(carpeta, mesa.Pedido { orden: "hace" })?
+        let .Some(x) = r.video else { return }
+        let ruta = "$carpeta/videos/${x.id}-${x.version}.mp4"
+        let falla = hace(x.plan, ruta, .Some(Puesta { carpeta: "$carpeta", id: x.id }))?
+        let (n, que) = match falla { .None => (1u64, "$ruta"), .Some(e) => (0u64, "$e") }
+        std.sys.Stdio.eprintln("${x.nombre}: $que")
+        // Si ya no lo querían (lo cambiaron o lo retiraron mientras se hacía), ese archivo sobra.
+        if !atiende(carpeta, mesa.Pedido { orden: "hecho", id: x.id, n, que })?.bien { let _ = try std.sys.Fs.remove(ruta) }
+    }
+}
+
+/// Un plan entero a su MP4. Devuelve por qué no se pudo, o nada si quedó hecho.
+fn hace(plan: corte.Plan, ruta: str, puesta: Option<Puesta>) -> Option<str> needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError, kilat.font.Error } {
+    let vivo = plan.clone()
+    if vivo.palabras.len() > 0 {
+        match lee_palabras(vivo.palabras) {
+            .Ok(ds) => vivo.reparte(ds.clone())
+            .Err(e) => { return .Some("palabras «${vivo.palabras}»: $e") }
+        }
+    }
+    let .Some(est) = corte.estilo(vivo.estilo) else { return .Some("no existe el estilo «${vivo.estilo}»") }
+    let l = corte.Lienzo.abrir(fuentes())?
+    l.cintas = corte.cintas_de(vivo)
+    // La grabación pudo moverse o cambiar desde que se escribió el plan.
+    for h in corte.revisa(vivo, est, mut l) { if h.falta { return .Some("escena ${h.escena}: ${h.que}") } }
+    let parte = "$ruta.parte"
+    try { graba(vivo, est, mut l, parte, puesta)? } catch {
+        leer.Mal { que } => { let _ = try std.sys.Fs.remove(parte); return .Some("$que") }
+        e => fail e
+    }
+    std.sys.Fs.rename(parte, ruta)?
+    .None
+}
+
+/// `corte hoja <plan.json> <primera escena> <salida.jpg>`: hasta quince escenas en una sola imagen, cada una con su número,
+/// y por la salida qué pasa en cada una. Es como un agente ve el video entero de una mirada.
+/// Con `una` (`corte escena`), solo esa escena en diez momentos, del primer cuadro al último: ahí se ve cuándo entra cada cosa.
+priv const POR_HOJA: u64 = 15
+priv const MOMENTOS: u64 = 10
+fn hoja(plan: corte.Plan, est: corte.Estilo, mut l: corte.Lienzo, primera: u64, una: bool, ruta: str) needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, leer.Mal, image.Error } {
+    let (w, h) = (corte.ANCHO.to_u32(), corte.ALTO.to_u32())
+    let (cw, ch) = (w.to_u64() / 4, h.to_u64() / 4)
+    let cuantas = if una { MOMENTOS } else { std.num.min(plan.escenas.len() - primera, POR_HOJA) }
+    let cols = std.num.min(cuantas, 5)
+    let filas = (cuantas + cols - 1) / cols
+    let (tw, th) = (cols * (cw + 8), filas * (ch + 8))
+    let todo = Vec.filled<u8>(tw * th * 4, 255u8)
+    let rollos = corte.Rollos {}
+    let px: Vec<u8> = []
+    let va: f32 = 0.0
+    for i in 0..primera { va += plan.escenas[i].dura }
+    for q in 0..cuantas {
+        let i = if una { primera } else { primera + q }
+        let dura = plan.escenas[i].dura
+        // Pasada la mitad la transición ya terminó y la pieza está puesta.
+        let dentro: f32 = if una { std.num.max(dura - 1.0 / corte.CUADROS.to_f32(), 0.0) * q.to_f32() / (MOMENTOS - 1).to_f32() } else { dura * 0.6 }
+        plan.cuadro(mut l, est, va + dentro)
+        l.numera(est, if una { q + 1 } else { i + 1 })
+        rollos.pon(mut l)?
+        l.r.render(l.s, w, h, est.base.suelo, mut px)
+        let (ox, oy) = (q % cols * (cw + 8), q / cols * (ch + 8))
+        for y in 0..ch { for x in 0..cw { for c in 0..3u64 {
+            let suma: u64 = 0
+            for j in 0..4u64 { for k in 0..4u64 { suma += px[((y * 4 + j) * w.to_u64() + x * 4 + k) * 4 + c].to_u64() } }
+            todo[((oy + y) * tw + ox + x) * 4 + c] = (suma / 16).to_u8()
+        } } }
+        let hay = plan.escenas[i].toma.len() > 0
+        let desde = plan.escenas[i].desde
+        if una {
+            let suyo = if hay { " · grabación ${corte.escribe((desde + dentro).to_f64(), 2)}" } else { "" }
+            std.sys.Stdio.write_out("${q + 1} · video ${corte.escribe((va + dentro).to_f64(), 2)} s$suyo\n")?
+        } else {
+            let suyo = if hay { " · grabación ${corte.escribe(desde.to_f64(), 2)} a ${corte.escribe((desde + dura).to_f64(), 2)}" } else { "" }
+            let dicho = plan.se_dice(i)
+            let escrito = if plan.escenas[i].se_ve() || plan.escenas[i].texto.len() == 0 { "" } else { " · escrito: «${plan.escenas[i].texto}»" }
+            let oye = if dicho.len() > 0 { " · se oye: «$dicho»" } else { "" }
+            std.sys.Stdio.write_out("${i + 1} · ${corte.escribe(va.to_f64(), 1)} a ${corte.escribe((va + dura).to_f64(), 1)} s$suyo · ${plan.escenas[i].pieza}$escrito$oye\n")?
+            va += dura
+        }
+    }
+    std.sys.Fs.write(ruta, image.jpeg_encode_420(image.Image { w: tw.to_u32(), h: th.to_u32(), pixels: move todo }, 86)?)?
+}
+
+/// `corte cuadro <plan.json> <segundo> <salida.jpg>`: cómo se ve el video en ese momento, sin hacerlo entero.
+fn cuadro(plan: corte.Plan, est: corte.Estilo, mut l: corte.Lienzo, t: f32, ruta: str) needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError, leer.Mal, image.Error } {
+    let (w, h) = (corte.ANCHO.to_u32(), corte.ALTO.to_u32())
+    let tope = std.num.max(plan.dura() - 1.0 / corte.CUADROS.to_f32(), 0.0)
+    plan.cuadro(mut l, est, std.num.max(0.0, std.num.min(t, tope)))
+    let rollos = corte.Rollos {}
+    rollos.pon(mut l)?
+    let px: Vec<u8> = []
+    l.r.render(l.s, w, h, est.base.suelo, mut px)
+    std.sys.Fs.write(ruta, image.jpeg_encode_420(image.Image { w, h, pixels: move px }, 88)?)?
+}

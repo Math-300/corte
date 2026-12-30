@@ -1,0 +1,177 @@
+/// El video entero en un archivo corto que un agente escribe y cambia por partes. De aquí sale cualquier cuadro.
+namespace corte
+
+@derive(std.Json)
+pub struct Dato { pub nombre: str = "", pub valor: f64 = 0.0, pub unidad: str = "" }
+
+/// `texto` y `lineas` son lo que se lee; `resalta` es lo que lleva acento; `entra` es la transición con la que llega.
+@derive(std.Json)
+pub struct Escena {
+    pub pieza: str
+    pub dura: f32
+    pub texto: str = ""
+    pub lineas: Vec<str> = []
+    pub datos: Vec<Dato> = []
+    pub resalta: str = ""
+    pub suelo: str = "base"
+    pub entra: str = "corte"
+    /// «auto», «no» o el nombre de un efecto, que entonces es lo único que suena en la escena.
+    pub sonido: str = "auto"
+    /// Cómo se ve lo que dice `voz`. Vacío: el del plan.
+    pub subtitulo: str = ""
+    /// Dónde se ve lo que dice `voz`: «centro» o «abajo». Vacío: el del plan.
+    pub lugar: str = ""
+    /// La grabación. Con `voz` se ve y se oye; con cualquier otra pieza solo se oye: la pieza tapa la imagen y quien habla sigue.
+    pub toma: str = ""
+    /// En qué segundo de la grabación empieza la escena.
+    pub desde: f32 = 0.0
+    /// Un título corto arriba, sobre la grabación de una escena «voz»: lo que se entiende sin sonido. Igual en dos escenas seguidas, no se mueve.
+    pub titulo: str = ""
+    /// En qué segundo entra cada línea, con el mismo reloj de `desde`: el de la grabación o, sin ella, el de la escena. Vacío: a compás.
+    pub cuando: Vec<f32> = []
+    /// Cuánto se acerca la toma, de 1,0 (entera) a 1,35, alrededor de donde suele estar la cara.
+    pub cerca: f32 = 1.0
+    /// Cuánto de la toma se ve: «lleno» cubre el cuadro y corta lo que sobra; «entero» la muestra completa sobre el subtítulo.
+    pub encuadre: str = "lleno"
+    /// Hacia dónde mira el corte de una toma más ancha que el cuadro: -1 la izquierda, 0 el centro, 1 la derecha.
+    pub mira: f32 = 0.0
+    /// La hora de cada palabra de `texto`, si salió de una transcripción (`Plan.reparte`). En el plan no se escribe.
+    pub horas: Vec<Hora> = []
+}
+
+/// `palabras` es el archivo con la hora de cada palabra de la grabación, y `dichas` lo que se leyó de él. `dichas` no se escribe en el plan.
+@derive(std.Json)
+pub struct Plan { pub estilo: str, pub escenas: Vec<Escena>, pub sonido: str = "auto", pub subtitulo: str = "", pub lugar: str = "", pub palabras: str = "", pub dichas: Vec<Dicha> = [] }
+
+/// ¿Se ve la grabación en esta escena? Solo debajo de `voz`: las demás piezas la tapan y dejan la voz.
+pub fn Escena.se_ve(e: Escena) -> bool { e.toma.len() > 0 && e.pieza == "voz" }
+pub fn Escena.tapa(e: Escena) -> bool { e.toma.len() > 0 && e.pieza != "voz" }
+/// En qué segundo de la escena entra la línea `i`: el que diga `cuando` o, si no dice, a compás.
+pub fn Escena.sale(e: Escena, i: u64, primera: f32, cada: f32) -> f32 {
+    if i < e.cuando.len() { return std.num.max(e.cuando[i] - (if e.toma.len() > 0 { e.desde } else { 0.0 }), 0.0) }
+    primera + cada * i.to_f32()
+}
+
+pub fn entradas() -> Vec<str> { ["corte", "barrido", "circulo", "empuje", "persiana", "acerca"] }
+
+pub const CUADROS: u64 = 30
+
+/// Lo que tarda una transición. Las dos escenas se ven a la vez y la que sale sigue viva.
+pub const CAMBIO: f32 = 0.5
+/// Toda escena arranca ya empezada: el primer cuadro nunca está vacío.
+pub const ADELANTO: f32 = 0.08
+
+pub fn Plan.dura(p: Plan) -> f32 {
+    let n: f32 = 0.0
+    for e in p.escenas { n += e.dura }
+    n
+}
+
+pub fn Plan.cuadro(p: Plan, mut l: Lienzo, est: Estilo, t: f32) {
+    let desde: f32 = 0.0
+    for i in 0..p.escenas.len() {
+        let e = p.escenas[i]
+        // Las sumas en f32 bailan: con una toma, el cuadro que cae justo en el corte es de la escena que entra, o asomaría uno de lo quitado.
+        let roce: f32 = if e.toma.len() > 0 { 0.001 } else { 0.0 }
+        if t < desde + e.dura - roce || i + 1 == p.escenas.len() {
+            p.escena(mut l, est, i, t - desde)
+            return
+        }
+        desde += e.dura
+    }
+}
+
+/// La escena `i` a los `va` segundos de empezar, con su transición.
+pub fn Plan.escena(p: Plan, mut l: Lienzo, est: Estilo, i: u64, va: f32) {
+    l.limpia()
+    if !p.cambia(i) || va >= CAMBIO { p.pinta(mut l, est, i, va) } else { p.cruza(mut l, est, i, va) }
+}
+/// ¿La escena `i` entra con una transición?
+pub fn Plan.cambia(p: Plan, i: u64) -> bool { i > 0 && p.escenas[i].entra != "corte" }
+
+/// El reloj de la pieza de la escena `i`: lo que espera antes de andar y desde qué segundo suyo se muestra mientras tanto.
+/// Las piezas que quitan lo que ya mostraron no arrancan hasta que termina el cambio: si no, la transición tapa la primera palabra.
+fn Plan.reloj(p: Plan, i: u64) -> (f32, f32) {
+    let pieza = "${p.escenas[i].pieza}"
+    // Con una grabación, o con la hora real de cada palabra, no hay espera: quien habla ya va andando.
+    if p.escenas[i].se_ve() { return (0.0, ADELANTO) }
+    if !p.cambia(i) || p.escenas[i].horas.len() > 0 || p.escenas[i].cuando.len() > 0 || !(pieza == "golpe" || pieza == "voz" || pieza == "tacha" || pieza == "tarjetas") { return (0.0, ADELANTO) }
+    // `golpe` espera con la palabra ya asentada, porque agrandada se saldría por la derecha, y después le deja su tiempo entero.
+    (CAMBIO, if pieza == "golpe" { 0.22 } else { ADELANTO })
+}
+/// Dónde va el subtítulo de la escena `i`: lo suyo o, si no dice, lo del plan. Con la toma entera o con título, abajo: arriba no cabe. Las demás piezas no tienen lugar.
+pub fn Plan.lugar_de(p: Plan, i: u64) -> str {
+    let e = p.escenas[i]
+    if e.pieza != "voz" { "" } else if e.toma.len() > 0 && (e.encuadre == "entero" || e.titulo.len() > 0) { "abajo" } else if e.lugar.len() > 0 { "${e.lugar}" } else { "${p.lugar}" }
+}
+fn Plan.pinta(p: Plan, mut l: Lienzo, est: Estilo, i: u64, va: f32) {
+    let e = p.escenas[i].clone()
+    let (espera, piso) = p.reloj(i)
+    if espera > 0.0 { e.dura = std.num.max(e.dura - espera, 0.1) }
+    if e.subtitulo.len() == 0 { e.subtitulo = "${p.subtitulo}" }
+    l.va = va
+    l.sigue = i == 0 || p.escenas[i - 1].se_ve() && p.escenas[i - 1].titulo == e.titulo
+    e.lugar = p.lugar_de(i)
+    dibuja(mut l, e, est, std.num.max(va - espera + ADELANTO, piso))
+}
+
+priv fn Plan.cruza(p: Plan, mut l: Lienzo, est: Estilo, i: u64, va: f32) {
+    let e = p.escenas[i].clone()
+    let k = suave(tramo(va, 0.0, CAMBIO))
+    let id = kilat.geom.Mat.id()
+    if e.entra == "empuje" { l.mat = kilat.geom.Mat.shift(0.0, 0.0 - ALTO * k) }
+    if e.entra == "acerca" { let g = 1.0 + k * 0.7; l.mat = kilat.geom.Mat.shift(ANCHO / 2.0, CENTRO).mul(kilat.geom.Mat.scale(g, g)).mul(kilat.geom.Mat.shift(0.0 - ANCHO / 2.0, 0.0 - CENTRO)) }
+    p.pinta(mut l, est, i - 1, p.escenas[i - 1].dura + va)
+    l.mat = id
+    // Lo de la escena que sale ya no cuenta para las reglas.
+    l.marcas = []
+    if e.entra == "empuje" {
+        l.recorte(0.0, ALTO * (1.0 - k), ANCHO, ALTO * k, 0.0)
+        l.mat = kilat.geom.Mat.shift(0.0, ALTO * (1.0 - k))
+        p.pinta(mut l, est, i, va)
+        l.fin()
+    } else if e.entra == "circulo" {
+        let r = 1200.0 * k
+        l.recorte(ANCHO / 2.0 - r, CENTRO - r, r * 2.0, r * 2.0, r)
+        p.pinta(mut l, est, i, va)
+        l.fin()
+    } else if e.entra == "persiana" {
+        for j in 0..5u64 {
+            let q = suave(tramo(va, j.to_f32() * 0.05, 0.3 + j.to_f32() * 0.05))
+            if q <= 0.0 { continue }
+            l.recorte(ANCHO / 5.0 * j.to_f32(), 0.0, ANCHO / 5.0 + 1.0, ALTO * q, 0.0)
+            p.pinta(mut l, est, i, va)
+            l.fin()
+        }
+        // Cada tira dibujó la escena entera: hasta que cierre la última no hay nada que leer.
+        l.marcas = []
+    } else if e.entra == "acerca" {
+        let r = 1200.0 * frena(k)
+        l.recorte(ANCHO / 2.0 - r * 0.6, CENTRO - r, r * 1.2, r * 2.0, 60.0 * (1.0 - k))
+        p.pinta(mut l, est, i, va)
+        l.fin()
+    } else {
+        l.recorte(0.0, ALTO * (1.0 - k), ANCHO, ALTO * k, 0.0)
+        p.pinta(mut l, est, i, va)
+        l.fin()
+    }
+    l.mat = id
+}
+
+/// Deja el texto listo para dibujar, y lo que se resalta escrito igual que en su renglón.
+pub fn Plan.limpia(mut p: Plan) {
+    for i in 0..p.escenas.len() {
+        p.escenas[i].texto = limpio(p.escenas[i].texto)
+        let r = limpio(p.escenas[i].resalta)
+        for j in 0..p.escenas[i].lineas.len() {
+            p.escenas[i].lineas[j] = limpio(p.escenas[i].lineas[j])
+            if mismo(p.escenas[i].lineas[j], r) { r = "${p.escenas[i].lineas[j]}" }
+        }
+        for j in 0..p.escenas[i].datos.len() {
+            p.escenas[i].datos[j].nombre = limpio(p.escenas[i].datos[j].nombre)
+            p.escenas[i].datos[j].unidad = limpio(p.escenas[i].datos[j].unidad)
+            if mismo(p.escenas[i].datos[j].nombre, r) { r = "${p.escenas[i].datos[j].nombre}" }
+        }
+        p.escenas[i].resalta = r
+    }
+}

@@ -1,0 +1,127 @@
+/// Lo que se hace con las palabras antes de dibujarlas: limpiarlas, partirlas y buscar lo que se resalta.
+namespace corte
+
+pub fn palabras_de(texto: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in texto.split(" ") { if p.len() > 0 { out.push("$p") } }
+    out
+}
+
+/// La letra con su tilde puesta, o 0 si esa pareja no existe en español. Hay sistemas que mandan «a» y «´» por separado.
+priv fn con_tilde(letra: u32, tilde: u32) -> u32 {
+    if tilde == 0x301 {
+        if letra == 0x61 { return 0xE1 }
+        if letra == 0x65 { return 0xE9 }
+        if letra == 0x69 { return 0xED }
+        if letra == 0x6F { return 0xF3 }
+        if letra == 0x75 { return 0xFA }
+        if letra == 0x41 { return 0xC1 }
+        if letra == 0x45 { return 0xC9 }
+        if letra == 0x49 { return 0xCD }
+        if letra == 0x4F { return 0xD3 }
+        if letra == 0x55 { return 0xDA }
+    }
+    if tilde == 0x303 && letra == 0x6E { return 0xF1 }
+    if tilde == 0x303 && letra == 0x4E { return 0xD1 }
+    if tilde == 0x308 && letra == 0x75 { return 0xFC }
+    if tilde == 0x308 && letra == 0x55 { return 0xDC }
+    0
+}
+/// Saltos de línea y tabulaciones pasan a ser espacios, no quedan espacios de más y cada tilde va en su letra.
+pub fn limpio(texto: str) -> str {
+    let letras: Vec<u32> = []
+    for ch in texto.chars() {
+        let q: u32 = ch
+        let n = letras.len()
+        if n > 0 && q >= 0x300 && q < 0x370 {
+            let junta = con_tilde(letras[n - 1], q)
+            if junta > 0 { letras[n - 1] = junta; continue }
+        }
+        if q == 9 || q == 10 || q == 13 || q == 32 { if n > 0 && letras[n - 1] != 32 { letras.push(32) } } else { letras.push(q) }
+    }
+    if letras.len() > 0 && letras[letras.len() - 1] == 32 { letras.truncate(letras.len() - 1) }
+    arma(letras, 0, letras.len())
+}
+priv fn arma(letras: Vec<u32>, desde: u64, hasta: u64) -> str {
+    let out = ""
+    for i in desde..hasta { std.text.push_scalar(mut out, letras[i]) }
+    out
+}
+/// Un signo que no se ve o que se monta sobre otro: ninguna fuente lo escribe solo.
+pub fn invisible(texto: str) -> bool {
+    for ch in texto.chars() {
+        let q: u32 = ch
+        if q < 32 || (q >= 0x7F && q < 0xA0) || (q >= 0x300 && q < 0x370) || (q >= 0x200B && q < 0x2010) || (q >= 0x2028 && q < 0x202F) || (q >= 0x2060 && q < 0x2070) || (q >= 0xFE00 && q < 0xFE10) || q == 0xFEFF { return true }
+    }
+    false
+}
+
+priv fn es_signo(q: u32) -> bool { (q > 32 && q < 48) || (q > 57 && q < 65) || q == 0xA1 || q == 0xBF || q == 0xAB || q == 0xBB || (q >= 0x2010 && q < 0x2030) }
+/// La palabra sin los signos de los bordes: «nota.» queda en «nota».
+pub fn pelada(p: str) -> str {
+    let letras: Vec<u32> = []
+    for ch in p.chars() { let q: u32 = ch; letras.push(q) }
+    let (a, b) = (0u64, letras.len())
+    while a < b && es_signo(letras[a]) { a += 1 }
+    while b > a && es_signo(letras[b - 1]) { b -= 1 }
+    if a == b { "$p" } else { arma(letras, a, b) }
+}
+/// ¿Es una cifra que pide lo que sigue? El «5» de «5 segundos»; no «2026,» ni «38%», que ya cierran.
+pub fn pide_unidad(p: str) -> bool {
+    let hay = false
+    let sigue = false
+    for b in std.bytes.of_str(p) {
+        let cifra = b >= 48 && b <= 57
+        if cifra { hay = true }
+        sigue = cifra || b >= 128
+    }
+    hay && sigue
+}
+/// ¿Algún renglón termina en una cifra separada de lo que cuenta?
+pub fn corta_cifra(rs: Vec<str>) -> bool {
+    for i in 0..rs.len() {
+        let ps = palabras_de(rs[i])
+        if i + 1 < rs.len() && ps.len() > 0 && pide_unidad(ps[ps.len() - 1]) { return true }
+    }
+    false
+}
+/// Qué palabras de `ps` forman parte de `frase`, que tiene que aparecer entera y en orden.
+pub fn marcadas(ps: Vec<str>, frase: str) -> Vec<bool> {
+    let out: Vec<bool> = []
+    for _ in ps { out.push(false) }
+    let fs: Vec<str> = []
+    for f in palabras_de(frase) { fs.push(pelada(f)) }
+    if fs.len() == 0 || fs.len() > ps.len() { return out }
+    for i in 0..ps.len() - fs.len() + 1 {
+        let va = true
+        for j in 0..fs.len() { if pelada(ps[i + j]) != fs[j] { va = false; break } }
+        if va { for j in 0..fs.len() { out[i + j] = true } }
+    }
+    out
+}
+/// ¿Dicen lo mismo, sin contar los signos de los bordes?
+pub fn mismo(a: str, b: str) -> bool {
+    let (x, y) = (palabras_de(a), palabras_de(b))
+    if x.len() == 0 || x.len() != y.len() { return false }
+    for i in 0..x.len() { if pelada(x[i]) != pelada(y[i]) { return false } }
+    true
+}
+
+test "limpiar quita saltos y junta las tildes sueltas" {
+    assert limpio("  Uno\tdos\n\ntres ") == "Uno dos tres"
+    assert limpio("co\u{301}mo an\u{303}o") == "cómo año"
+    assert limpio("   ") == ""
+    assert invisible("a\u{301}")
+    assert invisible("a\u{200b}b")
+    assert !invisible("¿Cómo está, señor?")
+}
+test "lo resaltado se encuentra entero y sin mirar la puntuación" {
+    let ps = palabras_de("No es lo que dices, es lo que haces.")
+    let m = marcadas(ps, "lo que haces")
+    let n: u64 = 0
+    for x in m { if x { n += 1 } }
+    assert n == 3
+    assert m[6] && m[7] && m[8] && !m[2]
+    assert mismo("Se va.", "Se va")
+    assert !mismo("Se va", "Se queda")
+}

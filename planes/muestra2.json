@@ -1,0 +1,11 @@
+{
+  "estilo": "cobalto",
+  "escenas": [
+    { "pieza": "tacha", "dura": 3.0, "lineas": ["Cortar a ojo", "Cortar por palabra"] },
+    { "pieza": "buscador", "dura": 6.0, "texto": "cómo quitar los silencios", "lineas": ["sin cortar la respiración", "sin perder una palabra", "sin mover un solo clip"], "resalta": "sin perder una palabra", "suelo": "inverso", "entra": "barrido" },
+    { "pieza": "pasos", "dura": 5.2, "lineas": ["Graba de corrido", "Transcribe la voz", "Corta los silencios", "Pon los subtítulos"], "resalta": "Corta los silencios" },
+    { "pieza": "curva", "dura": 5.6, "texto": "Lo que dura el video en cada pasada", "datos": [{ "nombre": "Crudo", "valor": 94, "unidad": "s" }, { "nombre": "Pausas", "valor": 68, "unidad": "s" }, { "nombre": "Muletas", "valor": 57, "unidad": "s" }, { "nombre": "Final", "valor": 34, "unidad": "s" }], "suelo": "lleno", "entra": "circulo" },
+    { "pieza": "avisos", "dura": 4.8, "lineas": ["Transcripción lista", "Silencios fuera", "Subtítulos puestos", "Tu video está listo"], "resalta": "Tu video está listo", "suelo": "inverso" },
+    { "pieza": "tarjetas", "dura": 5.8, "lineas": ["Un gancho claro", "Un corte por idea", "Texto grande", "Termina sin avisar"], "resalta": "Termina sin avisar" }
+  ]
+}

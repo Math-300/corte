@@ -1,0 +1,165 @@
+namespace mirar
+
+/// Lo que se guarda de cada cuadro leído: su suma de control, o su versión chica.
+struct Mira { huella: bool, sumas: Vec<(i64, u32)> = [], cuadros: Vec<Cuadro> = [], vistas: Vec<Cuadro> = [], tomadas: Vec<bool> = [], malos: u64 = 0 }
+
+// ponytail: todo queda en memoria; medir por tramos si algún día hay que analizar videos largos.
+const LARGO_MAXIMO: f64 = 240.0
+
+@derive(std.Json)
+struct Medida { ancho: u64, alto: u64, dura: f64, fps: f64, ritmo: Ritmo, cambios: Vec<Cambio>, planos: Vec<Plano>, acabado: Acabado, colores: Vec<Tono>, sonido: Option<Sonido>, hoja: Vec<f64> }
+
+pub fn huella(ruta: str, sonido: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError, leer.Mal, korotkoff.pcm.Error } {
+    let data = std.sys.Fs.read(ruta)?
+    let antes = std.sys.Clock.now()
+    let m = Mira { huella: true }
+    let (vid, aud) = lee(data, mut m)?
+    m.sumas.sort_by { x, y => x.0.cmp(y.0) }
+    for (pts, crc) in m.sumas { std.sys.Stdio.write_out("$pts $crc\n")? }
+    std.sys.Stdio.eprintln("video ${vid.width}x${vid.height} cuadros ${m.sumas.len()} malos ${m.malos} tiempo ${std.sys.Clock.now() - antes}")
+    let (onda, hz, canales) = escucha(data, aud)?
+    if hz == 0 { std.sys.Stdio.eprintln("sin sonido AAC"); return }
+    let crudo = Vec.with_capacity_u8(onda.len() * 4)
+    for x in onda { let b = x.to_bits(); for i in 0..4u32 { crudo.push(((b >> (i * 8)) & 255u32).to_u8()) } }
+    std.sys.Fs.write(sonido, crudo)?
+    std.sys.Stdio.eprintln("sonido $hz Hz $canales canales")
+}
+
+/// Deja en `carpeta` la medida del video, una hoja con sus planos y el sonido listo para transcribir.
+pub fn medir(ruta: str, carpeta: str) needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, leer.Mal, korotkoff.pcm.Error } {
+    let data = std.sys.Fs.read(ruta)?
+    let m = Mira { huella: false }
+    let (vid, aud) = lee(data, mut m)?
+    if m.cuadros.len() < 10 { fail leer.Mal { que: "el video es demasiado corto para medirlo" } }
+    let orden: Vec<(i64, u64)> = []
+    for i in 0..m.cuadros.len() { orden.push((m.cuadros[i].pts, i)) }
+    orden.sort_by { x, y => x.0.cmp(y.0) }
+    let c: Vec<Cuadro> = []
+    let cero = orden[0].0
+    for (pts, i) in orden { let q = std.mem.replace(mut m.cuadros[i], Cuadro { pts: 0i64, w: 0, h: 0, y: [], u: [], v: [] }); q.pts = pts - cero; c.push(move q) }
+    for i in 0..m.vistas.len() { m.vistas[i].pts -= cero }
+    let n = c.len()
+    let fps = (n - 1).to_f64() * 1000000.0 / (c[n - 1].pts - c[0].pts).to_f64()
+    let fin = c[n - 1].pts.to_f64() / 1000000.0 + 1.0 / fps
+    let lleno = es_lleno(c)
+    let (cam, luz) = cambios(c, fps)
+    let pl = planos(c, luz, cam, fin)
+    let (aca, tonos) = acabado(c, lleno)
+    let ts: Vec<f64> = []
+    if pl.len() >= 12 { let salto = (pl.len() + 29) / 30; let k = 0u64; while k < pl.len() { ts.push(redondo(pl[k].desde + pl[k].dura / 2.0)); k += salto } }
+    else { let cuantos = std.num.min(std.num.max((fin * 1.5).to_u64(), 6), 24); for k in 0..cuantos { ts.push(redondo(fin * (k.to_f64() + 0.5) / cuantos.to_f64())) } }
+
+    std.sys.Fs.make_dir_all(carpeta)?
+    let png = try { image.png_encode(hoja(m.vistas, ts, lleno))? } catch { _ => fail leer.Mal { que: "no se pudo armar la hoja de imágenes" } }
+    std.sys.Fs.write("$carpeta/hoja.png", png)?
+    let (onda, hz, canales) = escucha(data, aud)?
+    let son: Option<Sonido> = .None
+    if hz > 0 {
+        let uno = Vec.with_capacity<f32>(onda.len() / canales)
+        let i = 0u64
+        while i + canales <= onda.len() { let s: f32 = 0.0; for k in 0..canales { s += onda[i + k] }; uno.push(s / canales.to_f32()); i += canales }
+        son = .Some(oye(uno, hz, cam))
+        std.sys.Fs.write("$carpeta/sonido.wav", wav(uno, hz))?
+    }
+    let r = Medida { ancho: vid.width, alto: vid.height, dura: redondo(fin), fps: redondo(fps), ritmo: ritmo(pl, fin), cambios: cam, planos: pl, acabado: aca, colores: tonos, sonido: son, hoja: ts }
+    std.sys.Fs.write("$carpeta/medida.json", std.bytes.of_str(std.json.encode(r)))?
+    std.sys.Stdio.write_out("$carpeta/medida.json\n")?
+}
+
+fn lee(data: [u8], mut m: Mira) -> (bloodstream.Mp4TrackTables, bloodstream.Mp4TrackTables) needs { std.tasks.Tasks } fails { leer.Mal } {
+    let (rc, vid, aud) = bloodstream.mp4_parse_tracks(data)
+    if rc < 0 { fail leer.Mal { que: "no se pudo abrir el archivo ($rc)" } }
+    let muestras = Vec.with_capacity<bloodstream.Mp4Sample>(vid.sample_count)
+    if bloodstream.mp4_build_track_samples(data, vid, false, mut muestras) < 0 || muestras.len() == 0 { fail leer.Mal { que: "la tabla de cuadros está dañada" } }
+    let largo = (muestras[muestras.len() - 1].pts_us - muestras[0].pts_us).to_f64() / 1000000.0
+    if !m.huella && largo > LARGO_MAXIMO { fail leer.Mal { que: "el video dura $largo s; el máximo para medir es $LARGO_MAXIMO s" } }
+    let cab = data[vid.extra_start..vid.extra_start + vid.extra_len]
+    if vid.codec_id == bloodstream.DEMUX_CODEC_H264 { lee_h264(data, cab, muestras, mut m)? }
+    else if vid.codec_id == bloodstream.DEMUX_CODEC_HEVC { lee_hevc(data, cab, muestras, vid.more, mut m)? }
+    else { fail leer.Mal { que: "el video no es H.264 ni HEVC (${vid.codec_id})" } }
+    (vid, aud)
+}
+
+/// El sonido completo, sus muestras por segundo y sus canales. Sin sonido, cero.
+fn escucha(data: [u8], aud: bloodstream.Mp4TrackTables) -> (Vec<f32>, u64, u64) fails { leer.Mal, korotkoff.pcm.Error } {
+    let onda: Vec<f32> = []
+    if !aud.valid || aud.extra_len == 0 { return (onda, 0, 0) }
+    let a = korotkoff.aac.decoder(data[aud.extra_start..aud.extra_start + aud.extra_len])?
+    let paquetes = Vec.with_capacity<bloodstream.Mp4Sample>(aud.sample_count)
+    if bloodstream.mp4_build_track_samples(data, aud, true, mut paquetes) < 0 { fail leer.Mal { que: "la tabla de sonido está dañada" } }
+    if paquetes.len() > 0 { let p = paquetes[0]; let _ = a.look(data[p.offset..p.offset + p.size.to_u64()]) }
+    for p in paquetes { let _ = a.feed(data[p.offset..p.offset + p.size.to_u64()], mut onda) }
+    (onda, a.info.format.rate.to_u64(), a.info.format.channels.to_u64())
+}
+
+/// Guarda lo que haga falta de un cuadro. `pc` es el paso de los planos de color.
+fn anota(mut m: Mira, pts: i64, y: [u8], py: u64, u: [u8], v: [u8], pc: u64, w: u64, h: u64) {
+    let (cw, ch) = ((w + 1) / 2, (h + 1) / 2)
+    if m.huella { m.sumas.push((pts, plano(plano(plano(0u32, y, w, h, py), u, cw, ch, pc), v, cw, ch, pc))); return }
+    let (aw, ah) = talla(w, h, 128)
+    m.cuadros.push(Cuadro { pts, w: aw, h: ah, y: achica(y, w, h, py, aw, ah), u: achica(u, cw, ch, pc, aw / 2, ah / 2), v: achica(v, cw, ch, pc, aw / 2, ah / 2) })
+    let k = if pts < 0i64 { 0 } else { (pts / 250000i64).to_u64() }
+    while m.tomadas.len() <= k { m.tomadas.push(false) }
+    if m.tomadas[k] { return }
+    m.tomadas[k] = true
+    let (vw, vh) = talla(w, h, 480)
+    m.vistas.push(Cuadro { pts, w: vw, h: vh, y: achica(y, w, h, py, vw, vh), u: achica(u, cw, ch, pc, vw / 2, vh / 2), v: achica(v, cw, ch, pc, vw / 2, vh / 2) })
+}
+
+/// El tamaño par más cercano cuyo lado largo es `lado`.
+fn talla(w: u64, h: u64, lado: u64) -> (u64, u64) { if w > h { (lado, std.num.max(h * lado / w / 2 * 2, 2)) } else { (std.num.max(w * lado / h / 2 * 2, 2), lado) } }
+
+fn lee_h264(data: [u8], cab: [u8], muestras: Vec<bloodstream.Mp4Sample>, mut mira: Mira) fails { leer.Mal } {
+    let d = h264.Decoder.new()
+    leer.configura(mut d, cab)?
+    for m in muestras {
+        let hay = try { d.decode(data[m.offset..m.offset + m.size.to_u64()])? } catch { _ => { mira.malos += 1; false } }
+        if !hay { continue }
+        anota(mut mira, m.pts_us, d.y(), d.y_stride(), d.u(), d.v(), d.chroma_stride(), d.width(), d.height())
+    }
+}
+
+fn lee_hevc(data: [u8], cab: [u8], muestras: Vec<bloodstream.Mp4Sample>, color: bloodstream.Mp4More, mut mira: Mira) needs { std.tasks.Tasks } fails { leer.Mal } {
+    let d = hevcdec.Decoder.new()
+    let curva = leer.curva_hevc(cab, color.transfer, color.matrix, color.dolby_solo)?
+    let tonos: Option<kilat.gfx.Tonos> = if curva == 0 { .None } else { .Some(kilat.gfx.Tonos.de(curva)) }
+    leer.configura_hevc(mut d, cab)?
+    for k in 0..muestras.len() {
+        let m = muestras[k]
+        leer.cuadro_hevc(mut d, data[m.offset..m.offset + m.size.to_u64()], k)?
+        let _ = saca(mut d, muestras, color.full, tonos, mut mira)
+    }
+    while true {
+        try { d.finish()? } catch { hevcdec.Error { reason } => fail leer.Mal { que: "HEVC, final: $reason" } }
+        let n = saca(mut d, muestras, color.full, tonos, mut mira)
+        if n == 0 { break }
+    }
+}
+
+fn saca(mut d: hevcdec.Decoder, muestras: Vec<bloodstream.Mp4Sample>, lleno: bool, tonos: Option<kilat.gfx.Tonos>, mut mira: Mira) -> u64 needs { std.tasks.Tasks } {
+    let n = 0u64
+    while d.take() is .Some(p) {
+        let (w, h) = (p.width, p.height)
+        n += 1
+        if mira.huella && p.bits > 8 {
+            // La suma es de lo decodificado, a dos bytes por muestra, antes de tocar nada.
+            let crudo: Vec<u8> = []
+            p.write(mut crudo)
+            mira.sumas.push((muestras[p.tag].pts_us, std.hash.crc32_from(0u32, crudo)))
+            d.reuse(move p)
+            continue
+        }
+        let q: Vec<u8> = []
+        if tonos is .Some(t) { let bits = p.bits; let todo = lleno || p.full_range; kilat.gfx.to_i420(kilat.gfx.from_hdr(p.take_wide(), w.to_u32(), h.to_u32(), bits, todo, t), w.to_u32(), h.to_u32(), mut q) } else { q = p.take_8bit() }
+        let (cw, ch) = (w / 2, h / 2)
+        anota(mut mira, muestras[p.tag].pts_us, q[0..w * h], w, q[w * h..w * h + cw * ch], q[w * h + cw * ch..q.len()], cw, w, h)
+        d.reuse(move p)
+    }
+    n
+}
+
+fn plano(crc: u32, p: [u8], w: u64, h: u64, paso: u64) -> u32 {
+    let c = crc
+    for r in 0..h { c = std.hash.crc32_from(c, p[r * paso..r * paso + w]) }
+    c
+}

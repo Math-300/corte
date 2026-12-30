@@ -1,0 +1,333 @@
+/// La copia liviana de una grabación: cada segundo son diez fotos pequeñas, ya derechas y enteras, más su voz.
+/// El programa la saca del archivo (`Copiadora`) y el panel, que no tiene el archivo, dibuja con ella (`Lienzo.recibe`).
+namespace corte
+
+/// Las fotos de cada segundo.
+pub const FOTOS: u64 = 10
+const COPIA_HZ: u64 = 16000
+/// Los segundos que el panel tiene a mano entre todas las grabaciones: menos de 100 MB. De ahí en adelante suelta los más viejos.
+const A_MANO: u64 = 180
+
+@derive(std.Json)
+pub struct Segundo { pub ruta: str, pub seg: u64, pub dura: f64, pub con_sonido: bool = false, pub ancho: u32 = 0, pub alto: u32 = 0, pub fotos: Vec<str> = [], pub voz: str = "" }
+/// Lo que pide el panel y lo que se le contesta. `falta`: hay segundos que todavía se están sacando.
+@derive(std.Json)
+pub struct PideCopia { pub ruta: str, pub segs: Vec<u64> = [] }
+@derive(std.Json)
+pub struct Copia { pub ruta: str, pub falla: str = "", pub falta: bool = false, pub segundos: Vec<Segundo> = [] }
+
+/// Una grabación abierta para copiarla. La voz ya viene nivelada entera, igual que en el video final.
+pub struct Copiadora { l: Lienzo, rollos: Rollos, voz: Vec<f32> }
+
+pub fn Copiadora.abre(ruta: str) -> Copiadora needs { std.sys.Fs } fails { leer.Mal, std.sys.IoError } {
+    let c = Cinta.abre(ruta)
+    if c.falla.len() > 0 { fail leer.Mal { que: "${c.falla}" } }
+    let voz: Vec<f32> = []
+    if c.con_sonido {
+        voz = c.oye(0.0, (c.dura * 48000.0).to_u64())?
+        sonido.nivela(mut voz)
+    }
+    let sin_letras: Vec<Letra> = []
+    let l = Lienzo.nuevo(move sin_letras)
+    l.cintas.push(move c)
+    Copiadora { l: move l, rollos: Rollos {}, voz: move voz }
+}
+/// Cuántos segundos trae, contando el último aunque esté a medias.
+pub fn Copiadora.largo(c: Copiadora) -> u64 { segundos_de(c.l.cintas[0].dura) }
+fn segundos_de(dura: f64) -> u64 { std.num.max(std.f64.ceil(dura).to_u64(), 1) }
+
+pub fn Copiadora.segundo(mut c: Copiadora, seg: u64) -> Segundo needs { std.sys.Fs, std.tasks.Tasks } fails { leer.Mal, std.sys.IoError, image.Error } {
+    let dura = c.l.cintas[0].dura
+    let (ancho, alto) = c.l.cintas[0].chica()
+    let s = Segundo { ruta: "${c.l.cintas[0].ruta}", seg, dura, con_sonido: c.l.cintas[0].con_sonido, ancho, alto }
+    for i in 0..FOTOS {
+        let t = seg.to_f64() + i.to_f64() / FOTOS.to_f64()
+        if i > 0 && t >= dura { break }
+        c.l.limpia()
+        c.l.toma_en(0, t, 1.0, 0.0, [0.0, 0.0, ancho.to_f32(), alto.to_f32()])
+        c.rollos.pon(mut c.l)?
+        let escena = std.mem.replace(mut c.l.s, kilat.gfx.Scene.new())
+        let px: Vec<u8> = []
+        c.l.r.render(escena, ancho, alto, kilat.gfx.Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }, mut px)
+        s.fotos.push(std.enc.base64_str(image.jpeg_encode_420(image.Image { w: ancho, h: alto, pixels: move px }, 76)?, .Standard))
+    }
+    s.voz = std.enc.base64_str(voz_en_bytes(c.voz, seg), .Standard)
+    s
+}
+/// Lo que mide cada foto: 640 de alto si está de pie y 480 si es más ancha, que gasta parecido.
+fn Cinta.chica(c: Cinta) -> (u32, u32) {
+    let (w, h) = c.derecha()
+    let alto: f32 = if w > h * 0.6 { 480.0 } else { 640.0 }
+    (std.num.max((w / h * alto / 2.0).to_u32() * 2, 2), alto.to_u32())
+}
+/// El segundo `seg` de una voz a 48 kHz, a 16 kHz y en 16 bits.
+fn voz_en_bytes(voz: Vec<f32>, seg: u64) -> Vec<u8> {
+    let b: Vec<u8> = []
+    let paso = 48000 / COPIA_HZ
+    for i in 0..COPIA_HZ {
+        let a = (seg * COPIA_HZ + i) * paso
+        if a + paso > voz.len() { break }
+        let suma: f32 = 0.0
+        for k in 0..paso { suma += voz[a + k] }
+        let v = std.num.max(-1.0f32, std.num.min(suma / paso.to_f32(), 1.0))
+        let q = ((v * 32767.0).to_i32() + 65536).to_u32()
+        b.push((q & 255).to_u8())
+        b.push((q >> 8 & 255).to_u8())
+    }
+    b
+}
+fn voz_de_bytes(b: Vec<u8>) -> Vec<f32> {
+    let v: Vec<f32> = []
+    for i in 0..b.len() / 2 {
+        let q = b[i * 2].to_i32() | b[i * 2 + 1].to_i32() << 8
+        v.push((if q >= 32768 { q - 65536 } else { q }).to_f32() / 32767.0)
+    }
+    v
+}
+
+/// Apunta las grabaciones de un plan. Hasta que llegue su primer segundo no se sabe cuánto duran, y las reglas no reclaman.
+pub fn Lienzo.apunta_tomas(mut l: Lienzo, p: Plan) {
+    for e in p.escenas {
+        if e.toma.len() == 0 || cinta_en(l.cintas, e.toma) is .Some(_) { continue }
+        l.cintas.push(Cinta { ruta: "${e.toma}", dura: 36000.0, ancho: 9, alto: 16, con_sonido: true, copia: true })
+    }
+}
+/// Ya se sabe cuánto dura: una foto por décima, sin ninguna todavía.
+fn Cinta.mide(mut c: Cinta, dura: f64, con_sonido: bool) {
+    c.dura = dura
+    c.con_sonido = con_sonido
+    c.cuadros = []
+    c.fotos = []
+    c.voces = []
+    c.trajo = Vec.filled<bool>(segundos_de(dura), false)
+    for _ in 0..segundos_de(dura) { c.voces.push([]) }
+    let i: u64 = 0
+    while i == 0 || i.to_f64() / FOTOS.to_f64() < dura {
+        c.cuadros.push(bloodstream.Mp4Sample { offset: 0, size: 0u32, flags: bloodstream.SAMPLE_FLAG_KEYFRAME, pts_us: (i * 1000000 / FOTOS).to_i64(), dts_us: 0i64 })
+        c.fotos.push([])
+        i += 1
+    }
+    c.ordena()
+}
+/// Guarda un segundo que llegó y dice de cuál grabación es. Nada, si no era de ninguna o venía dañado.
+pub fn Lienzo.recibe(mut l: Lienzo, s: Segundo) -> Option<u64> {
+    let .Some(i) = cinta_en(l.cintas, s.ruta) else { return .None }
+    if !l.cintas[i].copia || !(s.dura > 0.0 && s.dura < 36000.0) || s.ancho == 0 || s.alto == 0 || s.ancho > 4096 || s.alto > 4096 { return .None }
+    if l.cintas[i].cuadros.len() == 0 || l.cintas[i].dura != s.dura { l.cintas[i].mide(s.dura, s.con_sonido) }
+    l.cintas[i].ancho = s.ancho.to_u64()
+    l.cintas[i].alto = s.alto.to_u64()
+    if s.seg >= l.cintas[i].trajo.len() { return .None }
+    for k in 0..s.fotos.len() {
+        let en = s.seg * FOTOS + k
+        if en >= l.cintas[i].fotos.len() { break }
+        l.cintas[i].fotos[en] = try { std.enc.base64_decode_vec(std.bytes.of_str(s.fotos[k]), .Standard)? } catch { _ => { return .None } }
+    }
+    let voz = try { std.enc.base64_decode_vec(std.bytes.of_str(s.voz), .Standard)? } catch { _ => { return .None } }
+    l.cintas[i].voces[s.seg] = voz_de_bytes(voz)
+    if !l.cintas[i].trajo[s.seg] { l.llegaron.push((i, s.seg)) }
+    l.cintas[i].trajo[s.seg] = true
+    while l.llegaron.len() > A_MANO {
+        let (c, viejo) = l.llegaron[0]
+        l.llegaron = l.llegaron[1..].to_vec()
+        if viejo < l.cintas[c].trajo.len() { l.cintas[c].suelta(viejo) }
+    }
+    .Some(i)
+}
+fn Cinta.suelta(mut c: Cinta, seg: u64) {
+    c.trajo[seg] = false
+    c.voces[seg] = []
+    for k in seg * FOTOS..std.num.min((seg + 1) * FOTOS, c.fotos.len()) { c.fotos[k] = [] }
+}
+/// El programa no pudo con una grabación: queda dicho por qué y no se vuelve a pedir.
+pub fn Lienzo.no_sirve(mut l: Lienzo, ruta: str, que: str) {
+    if cinta_en(l.cintas, ruta) is .Some(i) { l.cintas[i].falla = "$que" }
+}
+
+/// Hace lo que `Rollos.pon`, pero con lo que haya llegado: la foto que toca o, mientras viene, la más cercana.
+/// Lo que haga falta queda en `faltan`.
+fn Lienzo.pon_copia(mut l: Lienzo) {
+    for i in 0..l.pedidos.len() {
+        let p = l.pedidos[i]
+        let esta = l.cintas[p.cinta].fotos[p.puesto].len() > 0
+        if !esta { l.faltan.push((p.cinta, p.puesto / FOTOS)) }
+        let k = l.cintas[p.cinta].vecina(p.puesto)
+        let base = (p.cinta + 1) << 40
+        let numero = if k is .Some(n) { base | n } else { base | 1 << 39 }
+        if l.r.version_of(p.foto) == numero { continue }
+        let (w, h) = (l.cintas[p.cinta].ancho.to_u32(), l.cintas[p.cinta].alto.to_u32())
+        let foto = kilat.gfx.Image { w, h, px: [] }
+        if k is .Some(n) {
+            try {
+                let m = image.jpeg_decode_with(l.cintas[p.cinta].fotos[n], image.Caps {}, image.JpegOptions {})?
+                if m.w == w && m.h == h { foto.px = m.pixels.clone() }
+            } catch { _ => {} }
+        }
+        if foto.px.len() == 0 { for _ in 0..w.to_u64() * h.to_u64() { foto.px.push(20u8); foto.px.push(32u8); foto.px.push(36u8); foto.px.push(255u8) } }
+        l.r.set_film(p.foto, move foto, numero, true)
+    }
+}
+fn Cinta.vecina(c: Cinta, k: u64) -> Option<u64> {
+    for d in 0..c.fotos.len() {
+        if d <= k && c.fotos[k - d].len() > 0 { return .Some(k - d) }
+        if k + d < c.fotos.len() && c.fotos[k + d].len() > 0 { return .Some(k + d) }
+    }
+    .None
+}
+
+/// Agrega a `out` los segundos de grabación que el plan usa entre `t` y `t + largo` y que no han llegado, en el orden en que se ven.
+pub fn Lienzo.falta_de(l: Lienzo, p: Plan, t: f32, largo: f32, mut out: Vec<(u64, u64)>) {
+    let ini: f32 = 0.0
+    for e in p.escenas {
+        let fin = ini + e.dura
+        if e.toma.len() > 0 && fin > t && ini < t + largo {
+            if cinta_en(l.cintas, e.toma) is .Some(i) {
+                let de = std.num.max(e.desde + std.num.max(t - ini, 0.0), 0.0).to_u64()
+                let a = std.num.max(e.desde + std.num.min(t + largo, fin) - ini - 0.001, 0.0).to_u64()
+                if l.cintas[i].falla.len() == 0 { for s in de..a + 1 { l.pide_segundo(i, s, mut out) } }
+            }
+        }
+        ini = fin
+    }
+}
+/// Antes de saber cuánto dura una grabación solo se pide su comienzo: así nunca se pide un segundo que no existe.
+fn Lienzo.pide_segundo(l: Lienzo, cinta: u64, seg: u64, mut out: Vec<(u64, u64)>) {
+    let hay = l.cintas[cinta].trajo.len()
+    let s = if hay == 0 { 0 } else { std.num.min(seg, hay - 1) }
+    if hay > 0 && l.cintas[cinta].trajo[s] { return }
+    for (c, q) in out { if c == cinta && q == s { return } }
+    out.push((cinta, s))
+}
+
+/// La voz del plan desde el segundo `t`, `n` muestras a 48 kHz, como queda en el video. Vacía si falta algún segundo por llegar.
+pub fn Lienzo.voz_de(l: Lienzo, p: Plan, t: f32, n: u64) -> Vec<f32> {
+    let faltan: Vec<(u64, u64)> = []
+    l.falta_de(p, t, n.to_f32() / 48000.0, mut faltan)
+    if faltan.len() > 0 { return [] }
+    let v = Vec.filled<f32>(n, 0.0)
+    let (va, acaba) = (t.to_f64(), t.to_f64() + n.to_f64() / 48000.0)
+    let ini: f64 = 0.0
+    for e in p.escenas {
+        let fin = ini + e.dura.to_f64()
+        let (a, z) = (std.f64.max(ini, va), std.f64.min(fin, acaba))
+        if e.toma.len() > 0 && z > a {
+            if cinta_en(l.cintas, e.toma) is .Some(i) {
+                let (en, son) = (std.f64.round((a - va) * 48000.0).to_u64(), std.f64.round((z - a) * 48000.0).to_u64())
+                let de = (e.desde.to_f64() + a - ini) * COPIA_HZ.to_f64()
+                let cero = std.f64.floor(de).to_i64() - 32
+                let cruda: Vec<f32> = []
+                for k in 0..son * COPIA_HZ / 48000 + 66 { cruda.push(l.cintas[i].muestra(cero + k.to_i64())) }
+                let larga = sonido.remuestrea(cruda, COPIA_HZ, de - cero.to_f64(), son)
+                for k in 0..std.num.min(larga.len(), n - std.num.min(en, n)) {
+                    // Cada corte entra y sale en 5 ms: sin eso, el empalme suena a chasquido.
+                    let borde = std.f64.min(a - ini + k.to_f64() / 48000.0, fin - a - k.to_f64() / 48000.0) * 200.0
+                    v[en + k] += larga[k] * std.f64.max(0.0, std.f64.min(borde, 1.0)).to_f32()
+                }
+            }
+        }
+        ini = fin
+    }
+    v
+}
+fn Cinta.muestra(c: Cinta, k: i64) -> f32 {
+    if k < 0 { return 0.0 }
+    let (s, i) = (k.to_u64() / COPIA_HZ, k.to_u64() % COPIA_HZ)
+    if s >= c.voces.len() || i >= c.voces[s].len() { 0.0 } else { c.voces[s][i] }
+}
+
+/// Un segundo de mentira: diez fotos de un solo gris y un tono parejo.
+priv fn segundo_de_prueba(seg: u64, dura: f64, gris: u8) -> Segundo {
+    let s = Segundo { ruta: "a.mp4", seg, dura, con_sonido: true, ancho: 160, alto: 90 }
+    let px: Vec<u8> = []
+    for _ in 0..160 * 90 { px.push(gris); px.push(gris); px.push(gris); px.push(255u8) }
+    let foto = try { std.enc.base64_str(image.jpeg_encode_420(image.Image { w: 160, h: 90, pixels: move px }, 80)?, .Standard) } catch { _ => "" }
+    for _ in 0..FOTOS { s.fotos.push("$foto") }
+    let onda: Vec<f32> = []
+    for i in 0..48000 * (seg + 1) { onda.push((0.5 * std.f64.sin(6.283185307179586 * 220.0 * i.to_f64() / 48000.0)).to_f32()) }
+    s.voz = std.enc.base64_str(voz_en_bytes(onda, seg), .Standard)
+    s
+}
+test "la copia pide lo que falta, pone lo que llega y suena como la grabación" {
+    let letras: Vec<Letra> = []
+    let l = Lienzo.nuevo(move letras)
+    let p = Plan { estilo: "cobalto", escenas: [Escena { pieza: "voz", dura: 1.5, toma: "a.mp4", desde: 0.5 }, Escena { pieza: "golpe", dura: 1.0 }] }
+    l.apunta_tomas(p)
+    l.apunta_tomas(p)
+    assert l.cintas.len() == 1
+    // Sin saber cuánto dura, solo pide el comienzo, y dibujar no falla.
+    let f: Vec<(u64, u64)> = []
+    l.falta_de(p, 0.0, 10.0, mut f)
+    assert f.len() == 1 && f[0].1 == 0
+    l.grabacion(p.escenas[0], 1.2)
+    assert l.pedidos.len() == 0 && l.faltan.len() == 1
+    assert l.recibe(segundo_de_prueba(0, 2.0, 200u8)) is .Some(0)
+    f = []
+    l.falta_de(p, 0.0, 10.0, mut f)
+    assert f.len() == 1 && f[0].1 == 1
+    // El segundo que falta se cubre con la foto más cercana y queda apuntado.
+    l.limpia()
+    l.faltan = []
+    l.grabacion(p.escenas[0], 1.2)
+    l.pon_copia()
+    assert l.faltan.len() == 1 && l.faltan[0].1 == 1 && l.r.version_of(l.pedidos[0].foto) == (1 << 40 | 9)
+    assert l.voz_de(p, 0.0, 48000).len() == 0
+    assert l.recibe(segundo_de_prueba(1, 2.0, 90u8)) is .Some(0)
+    l.faltan = []
+    l.pon_copia()
+    assert l.faltan.len() == 0 && l.r.version_of(l.pedidos[0].foto) == (1 << 40 | 12)
+    // La voz empieza en el segundo 0,5 de la grabación, sigue sin salto al pasar de un segundo a otro y calla donde no hay toma.
+    let v = l.voz_de(p, 0.0, 96000)
+    let peor: f32 = 0.0
+    for i in 600..71000 {
+        let quiere = (0.5 * std.f64.sin(6.283185307179586 * 220.0 * (i.to_f64() / 48000.0 + 0.5))).to_f32()
+        peor = std.num.max(peor, std.num.max(v[i] - quiere, quiere - v[i]))
+    }
+    assert peor < 0.02
+    for i in 72100..96000 { assert v[i] == 0.0 }
+    // Una que no sirve no se vuelve a pedir.
+    l.no_sirve("a.mp4", "no existe el archivo")
+    f = []
+    l.falta_de(p, 0.0, 10.0, mut f)
+    assert f.len() == 0
+}
+test "lo más viejo se suelta y se puede volver a pedir" {
+    let letras: Vec<Letra> = []
+    let l = Lienzo.nuevo(move letras)
+    let p = Plan { estilo: "cobalto", escenas: [Escena { pieza: "voz", dura: 400.0, toma: "a.mp4" }] }
+    l.apunta_tomas(p)
+    for s in 0..A_MANO + 5 { let _ = l.recibe(Segundo { ruta: "a.mp4", seg: s, dura: 400.0, ancho: 160, alto: 90, fotos: ["AAAA"] }) }
+    assert l.llegaron.len() == A_MANO && !l.cintas[0].trajo[4] && l.cintas[0].trajo[5] && l.cintas[0].fotos[40].len() == 0
+    // Una foto dañada no tumba nada: queda el fondo.
+    l.grabacion(Escena { pieza: "voz", dura: 1.0, toma: "a.mp4" }, 100.0)
+    l.pon_copia()
+    assert l.faltan.len() == 0
+}
+test "una grabación acostada se puede mirar por los lados o ver entera" {
+    let letras: Vec<Letra> = []
+    let l = Lienzo.nuevo(move letras)
+    let e = Escena { pieza: "voz", dura: 1.5, toma: "a.mp4" }
+    l.apunta_tomas(Plan { estilo: "cobalto", escenas: [e.clone()] })
+    assert l.recibe(segundo_de_prueba(0, 1.0, 200u8)) is .Some(0)
+    // De 160 por 90 caben de pie 50,625: se ven desde el 0, desde la mitad o hasta el final.
+    for (mira, desde) in [(-1.0f32, 0.0f32), (0.0f32, 54.6875f32), (1.0f32, 109.375f32)] {
+        l.limpia()
+        l.grabacion(Escena { mira, ..e.clone() }, 0.0)
+        assert l.s.ops.len() == 1
+        if l.s.ops[0] is .Picture { sx, sw, .. } { assert std.num.max(sx - desde, desde - sx) < 0.01 && sw > 50.6 && sw < 50.7 } else { assert false }
+    }
+    // Entera ocupa todo el ancho, no se corta y no toca ni el techo ni el subtítulo.
+    let m = marco("entero", 160.0, 90.0)
+    assert m[0] == 0.0 && m[2] == ANCHO && m[3] == 607.5 && m[1] > TECHO && m[1] + m[3] < BARBILLA
+    let alta = marco("entero", 90.0, 160.0)
+    assert alta[1] == TECHO && alta[1] + alta[3] < BARBILLA && alta[0] > 0.0
+    l.limpia()
+    l.grabacion(Escena { encuadre: "entero", ..e.clone() }, 0.0)
+    assert l.s.ops.len() == 3 && l.recortes.len() == 0
+    if l.s.ops[1] is .Picture { sx, sw, .. } { assert sx == 0.0 && sw == 160.0 } else { assert false }
+    // Girada un cuarto, su izquierda está en el borde de abajo de la imagen guardada.
+    l.cintas[0].giro = 1
+    l.cintas[0].ancho = 90
+    l.cintas[0].alto = 160
+    l.limpia()
+    l.grabacion(Escena { mira: -1.0, ..e.clone() }, 0.0)
+    if l.s.ops[0] is .Picture { sy, sh, .. } { assert std.num.max(sy + sh - 160.0, 160.0 - sy - sh) < 0.01 } else { assert false }
+}

@@ -1,0 +1,602 @@
+/// Los efectos. Cada uno es una cuenta: el mismo nombre, tono y toma dan las mismas muestras.
+/// `tono` multiplica las frecuencias sin cambiar lo que dura; `toma` cambia el grano del ruido.
+/// 43 vienen de `sfx/synth/make_sfx.py` de ai-video-library (MIT, © 2026 Aaryan6), con sus mismos números, reescritos en Blood.
+/// `golpe-grave`, `subida` y `tecla` son nuestros.
+namespace sonido
+
+/// `ancla` es el punto del efecto, en segundos, que cae sobre el movimiento que se ve.
+/// `baja` es lo que se le quita dentro del video, en dB: suelto suena a toda su fuerza.
+@derive(Copy)
+pub struct Ficha { pub numero: u64, pub ancla: f32, pub baja: f32 }
+
+priv fn fichas() -> Vec<(str, f32, f32)> {
+    [
+        ("barrido", 0.24, 8.0), ("barrido-rapido", 0.209, 8.0), ("barrido-grande", 0.54, 7.0), ("barrido-doble", 0.165, 8.0)
+        ("barrido-entra", 0.53, 8.0), ("barrido-sale", 0.028, 8.0), ("barrido-golpe", 0.53, 6.0), ("deslizar", 0.12, 9.0), ("acercar", 0.57, 8.0)
+        ("golpe-grave", 0.0, 4.0), ("golpe-seco", 0.0, 6.0), ("piedra", 0.0, 5.0), ("piedra-rota", 0.02, 6.0), ("piedra-roce", 1.3, 10.0)
+        ("subida", 0.8, 9.0), ("subida-brillo", 1.18, 8.0), ("subida-larga", 2.5, 8.0), ("platillo", 1.5, 8.0), ("succion", 1.4, 8.0), ("bajada", 0.02, 8.0)
+        ("pop", 0.0, 7.0), ("pop-texto", 0.0, 7.0), ("clic", 0.0, 9.0), ("tecla", 0.0, 12.0), ("tecleo", 0.0, 10.0), ("tic", 0.0, 13.0), ("contador", 0.0, 12.0), ("vidrio", 0.0, 9.0)
+        ("campanita", 0.0, 8.0), ("notificacion", 0.0, 8.0), ("acierto", 0.0, 7.0), ("error", 0.0, 8.0), ("brillo", 0.0, 10.0), ("destello", 0.0, 9.0), ("caja", 0.05, 7.0)
+        ("papel", 0.17, 10.0), ("papel-corto", 0.0, 9.0), ("cinta", 0.0, 10.0), ("marcador", 0.0, 11.0), ("obturador", 0.0, 8.0), ("flash", 0.45, 8.0)
+        ("glitch", 0.0, 10.0), ("glitch-largo", 0.0, 10.0), ("frenazo", 0.0, 9.0), ("rebobina", 0.0, 10.0), ("disco", 0.0, 9.0)
+    ]
+}
+
+pub fn nombres() -> Vec<str> {
+    let out: Vec<str> = []
+    for (n, _, _) in fichas() { out.push("$n") }
+    out
+}
+
+pub fn ficha(cual: str) -> Option<Ficha> {
+    let v = fichas()
+    for i in 0..v.len() { if v[i].0 == cual { return .Some(Ficha { numero: i, ancla: v[i].1, baja: v[i].2 }) } }
+    .None
+}
+
+/// Las muestras de un efecto, en mono y a toda su fuerza. Un nombre que no existe no suena.
+pub fn efecto(cual: str, tono: f32, toma: u64) -> Vec<f32> {
+    let .Some(f) = ficha(cual) else { return [] }
+    let azar = Azar.de(f.numero * 100003 + toma)
+    let v = receta(cual, tono, mut azar)
+    remata(mut v, cual == "golpe-grave" || cual == "piedra" || cual == "piedra-rota" || cual == "piedra-roce", f.ancla == 0.0)
+    v
+}
+
+priv fn receta(cual: str, tono: f32, mut azar: Azar) -> Vec<f32> {
+    if cual == "barrido" { return barrido(tono, mut azar) }
+    if cual == "barrido-rapido" { return aire(mut azar, 0.38, 0.55, 700.0 * tono, 6000.0 * tono, 0.5, 0.25, 2.5) }
+    if cual == "barrido-grande" { return barrido_grande(tono, mut azar) }
+    if cual == "barrido-doble" { return barrido_doble(tono, mut azar) }
+    if cual == "barrido-entra" { return barrido_entra(tono, mut azar) }
+    if cual == "barrido-sale" { return barrido_sale(tono, mut azar) }
+    if cual == "barrido-golpe" { return barrido_golpe(tono, mut azar) }
+    if cual == "deslizar" { return deslizar(tono, mut azar) }
+    if cual == "acercar" { return acercar(tono, mut azar) }
+    if cual == "golpe-grave" { return golpe_grave(tono, mut azar) }
+    if cual == "golpe-seco" { return golpe_seco(tono, mut azar) }
+    if cual == "piedra" { return bloque(0.9, 62.0 * tono, mut azar) }
+    if cual == "piedra-rota" { return piedra_rota(tono, mut azar) }
+    if cual == "piedra-roce" { return piedra_roce(tono, mut azar) }
+    if cual == "subida" { return subida(tono, mut azar) }
+    if cual == "subida-brillo" { return subida_brillo(tono, mut azar) }
+    if cual == "subida-larga" { return subida_larga(tono, mut azar) }
+    if cual == "platillo" { return platillo(tono, mut azar) }
+    if cual == "succion" { return succion(tono, mut azar) }
+    if cual == "bajada" { return bajada(tono, mut azar) }
+    if cual == "pop" { return pop(tono, mut azar) }
+    if cual == "pop-texto" { return pop_texto(tono, mut azar) }
+    if cual == "clic" { return clic(tono, mut azar) }
+    if cual == "tecla" { return tecla(tono, mut azar) }
+    if cual == "tecleo" { return tecleo(tono, mut azar) }
+    if cual == "tic" { return tic(tono, mut azar) }
+    if cual == "contador" { return contador(tono, mut azar) }
+    if cual == "vidrio" { return vidrio(tono, mut azar) }
+    if cual == "campanita" { return campana(1760.0 * tono, 1.0, 0.7) }
+    if cual == "notificacion" { return notificacion(tono) }
+    if cual == "acierto" { return acierto(tono, mut azar) }
+    if cual == "error" { return error(tono) }
+    if cual == "brillo" { return brillo(tono, mut azar) }
+    if cual == "destello" { return destello(tono) }
+    if cual == "caja" { return caja(tono, mut azar) }
+    if cual == "papel" { return papel(tono, mut azar) }
+    if cual == "papel-corto" { return papel_corto(tono, mut azar) }
+    if cual == "cinta" { return cinta(tono, mut azar) }
+    if cual == "marcador" { return marcador(tono, mut azar) }
+    if cual == "obturador" { return obturador(tono, mut azar) }
+    if cual == "flash" { return flash(tono, mut azar) }
+    if cual == "glitch" { return glitch(tono, mut azar) }
+    if cual == "glitch-largo" { return glitch_largo(tono, mut azar) }
+    if cual == "frenazo" { return frenazo(tono) }
+    if cual == "rebobina" { return rebobina(tono, mut azar) }
+    disco(tono, mut azar)
+}
+
+/// -1,3 dBFS: lo más alto que llega un efecto suelto.
+const TOPE_SOLO: f32 = 0.861
+
+/// Lo que hace sonar igual de fuerte a un tic y a un golpe: sin graves que estorben a la voz, los 20 ms más fuertes a -11 dBFS
+/// y un límite suave.
+priv fn remata(mut v: Vec<f32>, grave: bool, pegado: bool) {
+    if grave { corta(mut v, 30.0, false, 2) } else { corta(mut v, 400.0, false, 4); corta(mut v, 400.0, false, 4) }
+    if pegado {
+        // Suena desde la primera muestra, para caer en su cuadro. Lo que tiene ancla no se toca: se movería el ancla.
+        let i: u64 = 0
+        while i < v.len() && std.f32.abs(v[i]) <= 0.0001 { i += 1 }
+        v = v.slice(i, v.len())
+    }
+    let n = v.len()
+    for i in 0..n { v[i] *= std.num.min(i.to_f32() / 12.0, 1.0) * std.num.min((n - 1 - i).to_f32() / 480.0, 1.0) }
+    let (energia, mayor): (f64, f64) = (0.0, 0.0)
+    let ancho = std.num.min(n, 960)
+    for i in 0..n {
+        energia += (v[i] * v[i]).to_f64()
+        if i >= ancho { energia -= (v[i - ancho] * v[i - ancho]).to_f64() }
+        mayor = std.f64.max(mayor, energia)
+    }
+    let pico = pico_de(v)
+    if pico <= 0.0 { return }
+    let g = std.f32.min(0.28184 / std.f32.sqrt((mayor / ancho.to_f64()).to_f32() + 0.000000000001), 3.0 * TOPE_SOLO / pico)
+    for i in 0..n { v[i] = TOPE_SOLO * std.f32.tanh(v[i] * g / TOPE_SOLO) }
+}
+
+// ---- barridos -----------------------------------------------------------------
+
+/// Una banda estrecha que sube de 1,5 a 7 kHz y vuelve un poco.
+priv fn barrido(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.45)
+    let (f, h) = (Filtro {}, Filtro {})
+    for i in 0..v.len() {
+        let u = segundo(i) / 0.45
+        let c = 1500.0 * tono * std.f32.pow(4.6667, std.f32.pow(std.f32.sin(MEDIA * u * 0.6), 1.5))
+        let x = h.paso(f.paso(azar.blanco(), c * 0.7, 0.7071).alto, c * 1.4, 0.7071).bajo
+        let s = std.f32.sin(MEDIA * u)
+        v[i] = x * s * s
+    }
+    v
+}
+priv fn deslizar(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let w = barrido(tono, mut azar)
+    let v = w.slice(muestras(0.12), muestras(0.36))
+    let n = v.len()
+    for i in 0..n { let s = std.f32.sin(MEDIA * i.to_f32() / (n - 1).to_f32()); v[i] *= s * s }
+    v
+}
+priv fn barrido_grande(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = aire(mut azar, 0.9, 0.6, 500.0 * tono, 6500.0 * tono, 0.18, 0.3, 2.5)
+    suma(mut v, 0.0, aire(mut azar, 0.9, 0.6, 900.0 * tono, 7000.0 * tono, 1.2, 0.3, 2.5), 0.8)
+    v
+}
+priv fn barrido_doble(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.48)
+    suma(mut v, 0.0, aire(mut azar, 0.3, 0.55, 800.0 * tono, 5500.0 * tono, 0.4, 0.25, 2.5), 1.0)
+    suma(mut v, 0.16, aire(mut azar, 0.32, 0.55, 1100.0 * tono, 7000.0 * tono, 0.4, 0.25, 2.5), 1.1)
+    v
+}
+/// Crece y se corta en seco sobre el cambio.
+priv fn barrido_entra(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = aire(mut azar, 0.55, 0.97, 600.0 * tono, 7000.0 * tono, 0.3, 0.05, 3.0)
+    suma(mut v, 0.0, aire(mut azar, 0.55, 0.97, 1200.0 * tono, 7500.0 * tono, 1.2, 0.05, 3.0), 0.6)
+    v.truncate(muestras(0.54175))
+    v
+}
+priv fn barrido_sale(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = aire(mut azar, 0.7, 0.04, 400.0 * tono, 6500.0 * tono, 0.3, 0.6, 1.0)
+    suma(mut v, 0.0, aire(mut azar, 0.7, 0.04, 900.0 * tono, 7000.0 * tono, 1.2, 0.5, 1.0), 0.6)
+    v
+}
+priv fn barrido_golpe(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.43)
+    suma(mut v, 0.0, barrido_entra(tono, mut azar), 1.0)
+    suma(mut v, 0.53, golpe_seco(tono, mut azar), 1.2)
+    v
+}
+/// Aire que sube con su tono: para un acercamiento.
+priv fn acercar(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = aire(mut azar, 0.6, 0.95, 800.0 * tono, 7000.0 * tono, 0.35, 0.05, 2.0)
+    let s = resbala(700.0 * tono, 3200.0 * tono, 0.6)
+    for i in 0..v.len() { v[i] += 0.35 * s[i] * hinchada(segundo(i) / 0.6, 0.95, 0.05, 2.0) }
+    v
+}
+
+// ---- golpes ---------------------------------------------------------------------
+
+/// Un bombo que cae de 130 a 45 Hz. El segundo parcial es lo que se oye en un teléfono.
+priv fn golpe_grave(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.75)
+    let f = Filtro {}
+    let fase: f32 = 0.0
+    for i in 0..v.len() {
+        let t = segundo(i)
+        fase = vuelta(fase, (45.0 + 85.0 * std.f32.exp(0.0 - t * 22.0)) * tono)
+        let cuerpo = std.f32.sin(VUELTA * fase) * caida(t, 0.002, 0.65) + 0.5 * std.f32.sin(VUELTA * 2.0 * fase) * caida(t, 0.002, 0.32) + 0.25 * std.f32.sin(VUELTA * 4.0 * fase) * caida(t, 0.002, 0.12)
+        v[i] = cuerpo + f.paso(azar.ruido(), 2200.0, 0.7).bajo * caida(t, 0.001, 0.045) * 0.9
+    }
+    v
+}
+/// Chasquido, golpe que cae y un poco de sala.
+priv fn golpe_seco(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = soplo(mut azar, 0.9, 1500.0 * tono, 7000.0 * tono, 0.01, 0.8, 0.18)
+    suma(mut v, 0.0, soplo(mut azar, 0.25, 900.0 * tono, 9000.0 * tono, 0.0005, 0.12, 1.0), 1.0)
+    let k = resbala(1100.0 * tono, 480.0 * tono, 0.18)
+    for i in 0..k.len() { v[i] += 0.9 * k[i] * caida(segundo(i), 0.001, 0.15) }
+    v
+}
+/// Un bloque pesado que cae: tono hondo, cuerpo sordo, grava y esquirlas.
+priv fn bloque(dura: f32, hz: f32, mut azar: Azar) -> Vec<f32> {
+    let n = blanco(mut azar, dura)
+    let sordo = n.clone()
+    corta(mut sordo, 380.0, true, 2)
+    let grava = n.clone()
+    banda(mut grava, 500.0, 2600.0, 2)
+    let v = mudo(dura)
+    for i in 0..v.len() {
+        let t = segundo(i)
+        v[i] = std.f32.sin(VUELTA * (hz * t + 36.0 * (1.0 - std.f32.exp(0.0 - t * 28.0)) / 28.0)) * std.f32.exp(0.0 - t * 9.0) + sordo[i] * std.f32.exp(0.0 - t * 22.0) * 2.2 + grava[i] * std.f32.exp(0.0 - t * 48.0) * 1.1
+    }
+    for _ in 0..26u64 {
+        let en = 0.05 + std.f32.pow(azar.uno(), 1.6) * 0.55
+        let g = azar.entre(0.05, 0.28) * std.f32.exp(0.0 - en * 3.0)
+        esquirla(mut v, mut azar, en, 0.012, [900.0, 2200.0], [3000.0, 6000.0], 320.0, g)
+    }
+    v
+}
+priv fn esquirla(mut v: Vec<f32>, mut azar: Azar, en: f32, dura: f32, bajo: [f32; 2], alto: [f32; 2], cae: f32, g: f32) {
+    let c = blanco(mut azar, dura)
+    let (de, a) = (azar.entre(bajo[0], bajo[1]), azar.entre(alto[0], alto[1]))
+    banda(mut c, de, a, 2)
+    for i in 0..c.len() { c[i] *= std.f32.exp(0.0 - segundo(i) * cae) }
+    suma(mut v, en, c, g)
+}
+priv fn piedra_rota(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.5)
+    suma(mut v, 0.02, bloque(1.2, 48.0 * tono, mut azar), 1.0)
+    for _ in 0..120u64 {
+        let en = std.f32.pow(azar.uno(), 1.9) * 1.2
+        let (dura, cae) = (azar.entre(0.006, 0.03), azar.entre(90.0, 320.0))
+        let g = azar.entre(0.1, 0.8) * std.f32.exp(0.0 - en * 2.2)
+        esquirla(mut v, mut azar, en, dura, [500.0, 1800.0], [2400.0, 7000.0], cae, g)
+    }
+    v
+}
+priv fn piedra_roce(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let aspero = blanco(mut azar, 2.6)
+    corta(mut aspero, 14.0, true, 2)
+    let v = blanco(mut azar, 2.6)
+    banda(mut v, 180.0 * tono, 1500.0 * tono, 2)
+    let hondo = blanco(mut azar, 2.6)
+    corta(mut hondo, 120.0 * tono, true, 2)
+    for i in 0..v.len() {
+        let u = std.f32.pow(std.num.max(std.f32.sin(MEDIA * segundo(i) / 2.6), 0.0), 0.7)
+        v[i] = (v[i] * std.num.clamp(0.6 + 7.2 * aspero[i], 0.1, 1.4) + hondo[i] * 2.0) * u
+    }
+    v
+}
+
+// ---- tensión --------------------------------------------------------------------
+
+/// Tensión corta que se corta en seco sobre lo que llega.
+priv fn subida(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.8)
+    let f = Filtro {}
+    let fase: f32 = 0.0
+    for i in 0..v.len() {
+        let u = segundo(i) / 0.8
+        fase = vuelta(fase, 300.0 * tono * std.f32.pow(4.0, u))
+        v[i] = (f.paso(azar.ruido(), 500.0 * tono * std.f32.pow(14.0, u), 1.8).banda + 0.35 * std.f32.sin(VUELTA * fase)) * u * u
+    }
+    v
+}
+/// Sube brillando y termina en campana.
+priv fn subida_brillo(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.98)
+    let n = blanco(mut azar, 1.2)
+    banda(mut n, 2500.0 * tono, 12000.0, 4)
+    let (a, b) = (resbala(600.0 * tono, 2400.0 * tono, 1.2), resbala(900.0 * tono, 3600.0 * tono, 1.2))
+    for i in 0..n.len() { let u = segundo(i) / 1.2; v[i] = u * u * (n[i] * 0.6 + a[i] * 0.35 + b[i] * 0.2) }
+    suma(mut v, 1.18, campana(2637.0 * tono, 0.8, 0.55), 1.0)
+    chispas(mut v, 1.2, 0.5, 8, tono, mut azar, 0.4)
+    v
+}
+/// Dos segundos y medio de tensión que tiembla cada vez más aprisa.
+priv fn subida_larga(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(2.5)
+    let fases: [f32; 3] = [0.0, 0.0, 0.0]
+    let veces: [f32; 3] = [1.0, 1.006, 1.5]
+    for i in 0..v.len() {
+        let hz = 500.0 * tono * std.f32.pow(4.0, segundo(i) / 2.5)
+        for k in 0..3u64 { fases[k] = vuelta(fases[k], hz * veces[k]); v[i] += 2.0 * fases[k] - 1.0 }
+    }
+    banda(mut v, 400.0, 9000.0, 4)
+    let n = blanco(mut azar, 2.5)
+    banda(mut n, 2000.0 * tono, 12000.0, 4)
+    let tiembla: f32 = 0.0
+    for i in 0..v.len() {
+        let u = segundo(i) / 2.5
+        tiembla = vuelta(tiembla, 4.0 + 18.0 * u * u)
+        v[i] = (v[i] * 0.3 + n[i] * 0.6) * u * u * (0.65 + 0.35 * std.f32.sin(VUELTA * tiembla))
+    }
+    v
+}
+/// Platillo al revés: crece hasta el corte.
+priv fn platillo(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = blanco(mut azar, 1.5)
+    banda(mut v, 3000.0 * tono, 13000.0, 4)
+    let hz: [f32; 5] = [3100.0, 4270.0, 5650.0, 7130.0, 8800.0]
+    for k in 0..5u64 { nota(mut v, 0.0, hz[k] * tono, 0.0, 0.0, 0.12) }
+    for i in 0..v.len() { v[i] *= std.f32.exp(5.0 * (segundo(i) / 1.5 - 1.0)) }
+    v
+}
+/// Una campana al revés: chupa hacia lo que viene.
+priv fn succion(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = campana(1760.0 * tono, 1.4, 1.0)
+    suma(mut v, 0.0, soplo(mut azar, 1.4, 1500.0 * tono, 9000.0 * tono, 0.005, 1.2, 0.25), 1.0)
+    v.reverse()
+    v
+}
+/// Todo cae: para un fundido a negro.
+priv fn bajada(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.6)
+    let f = Aire {}
+    let (a, b) = (resbala(2400.0 * tono, 450.0 * tono, 1.6), resbala(3600.0 * tono, 680.0 * tono, 1.6))
+    for i in 0..v.len() {
+        let u = segundo(i) / 1.6
+        v[i] = (f.paso(azar.blanco(), 6500.0 * tono * std.f32.pow(0.076923, u), 0.6) + (a[i] + 0.5 * b[i]) * 0.35) * std.f32.exp(0.0 - 3.2 * u) * std.num.min(u / 0.02, 1.0)
+    }
+    v
+}
+
+// ---- interfaz -------------------------------------------------------------------
+
+priv fn pop(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = resbala(700.0 * tono, 1900.0 * tono, 0.07)
+    for i in 0..v.len() { v[i] *= caida(segundo(i), 0.001, 0.06) }
+    suma(mut v, 0.0, soplo(mut azar, 0.07, 3000.0, 9000.0, 0.0005, 0.01, 0.3), 1.0)
+    v
+}
+priv fn pop_texto(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = resbala(500.0 * tono, 1700.0 * tono, 0.09)
+    for i in 0..v.len() { v[i] *= caida(segundo(i), 0.001, 0.09) }
+    let n = blanco(mut azar, 0.015)
+    banda(mut n, 2000.0, 9000.0, 4)
+    suma(mut v, 0.0, n, 0.5)
+    v
+}
+/// Un botón: se hunde y vuelve.
+priv fn clic(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.1)
+    boton(mut v, 0.0, 2500.0 * tono, 1.0, mut azar)
+    boton(mut v, 0.07, 3200.0 * tono, 0.6, mut azar)
+    v
+}
+priv fn boton(mut v: Vec<f32>, en: f32, hz: f32, g: f32, mut azar: Azar) {
+    suma(mut v, en, soplo(mut azar, 0.012, hz, hz * 3.0, 0.0002, 0.006, 1.0), g)
+    suma(mut v, en, campana(hz * 1.2, 0.02, 0.01), g * 0.4)
+}
+/// Una sola tecla, para el tecleo que sigue a las letras. No hay dos iguales.
+priv fn tecla(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let q = azar.entre(0.85, 1.15) * tono
+    let v = mudo(0.05)
+    suma(mut v, 0.0, soplo(mut azar, 0.03, 2500.0 * q, 9000.0 * q, 0.0005, 0.015, 1.0), 1.0)
+    v
+}
+/// Una ráfaga de nueve teclas.
+priv fn tecleo(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.1)
+    let en: f32 = 0.0
+    for _ in 0..9u64 { let t = tecla(tono, mut azar); suma(mut v, en, t, azar.entre(0.5, 1.0)); en += azar.entre(0.06, 0.12) }
+    v.truncate(std.num.min(muestras(en), v.len()))
+    v
+}
+priv fn tic(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = campana(5200.0 * tono, 0.06, 0.03)
+    for i in 0..v.len() { v[i] *= 0.5 }
+    suma(mut v, 0.0, soplo(mut azar, 0.04, 4000.0 * tono, 11000.0 * tono, 0.0005, 0.018, 1.0), 1.0)
+    v
+}
+/// Un segundo de tics que crecen: un número que sube.
+priv fn contador(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.02)
+    for i in 0..22u64 { suma(mut v, i.to_f32() / 22.0, tic(tono, mut azar), 0.6 + 0.4 * i.to_f32() / 22.0) }
+    v
+}
+/// Un dedo en el vidrio.
+priv fn vidrio(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.18)
+    let veces: [f32; 3] = [1.0, 2.3, 3.9]
+    let fuerza: [f32; 3] = [1.0, 0.4, 0.2]
+    for k in 0..3u64 { nota(mut v, 0.0, 3100.0 * tono * veces[k], 0.001, 0.06 / std.f32.sqrt(veces[k]), fuerza[k]) }
+    let n = blanco(mut azar, 0.01)
+    banda(mut n, 2000.0, 9000.0, 4)
+    suma(mut v, 0.0, n, 0.4)
+    v
+}
+
+// ---- avisos y premios -------------------------------------------------------------
+
+/// Mensaje nuevo: dos notas que suben.
+priv fn notificacion(tono: f32) -> Vec<f32> {
+    let v = mudo(0.99)
+    suma(mut v, 0.0, campana(1319.0 * tono, 0.7, 0.45), 1.0)
+    suma(mut v, 0.09, campana(1976.0 * tono, 0.9, 0.6), 1.0)
+    v
+}
+/// Tres notas y chispas: el premio.
+priv fn acierto(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.05)
+    let hz: [f32; 3] = [1568.0, 1976.0, 2637.0]
+    for i in 0..3u64 { suma(mut v, 0.075 * i.to_f32(), campana(hz[i] * tono, 0.9, 0.55), 0.8 + 0.1 * i.to_f32()) }
+    chispas(mut v, 0.25, 0.6, 12, tono, mut azar, 0.25)
+    v
+}
+/// Dos notas claras que bajan: eso no.
+priv fn error(tono: f32) -> Vec<f32> {
+    let v = mudo(0.62)
+    suma(mut v, 0.0, campana(1568.0 * tono, 0.4, 0.22), 1.0)
+    suma(mut v, 0.12, campana(1175.0 * tono, 0.5, 0.3), 1.0)
+    v
+}
+priv fn brillo(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.81)
+    chispas(mut v, 0.0, 0.8, 22, tono, mut azar, 1.0)
+    let n = v.len()
+    for i in 0..n { v[i] *= 1.0 - 0.6 * i.to_f32() / n.to_f32() }
+    v
+}
+priv fn chispas(mut v: Vec<f32>, en: f32, dura: f32, cuantas: u64, tono: f32, mut azar: Azar, g: f32) {
+    for _ in 0..cuantas {
+        let (hz, cuando, cae) = (azar.entre(3500.0, 8000.0), azar.entre(0.0, dura * 0.7), azar.entre(0.08, 0.2))
+        suma(mut v, en + cuando, campana(hz * tono, 0.25, cae), g * azar.entre(0.3, 1.0))
+    }
+}
+/// Seis destellos que suben.
+priv fn destello(tono: f32) -> Vec<f32> {
+    let v = mudo(0.525)
+    let hz: [f32; 6] = [2093.0, 2637.0, 3136.0, 4186.0, 5274.0, 6272.0]
+    for i in 0..6u64 { suma(mut v, 0.035 * i.to_f32(), campana(hz[i] * tono, 0.35, 0.18), 0.6 + 0.08 * i.to_f32()) }
+    v
+}
+/// La caja registradora: el botón, dos campanas y monedas.
+priv fn caja(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(1.11)
+    suma(mut v, 0.0, clic(tono, mut azar), 1.0)
+    suma(mut v, 0.05, campana(2637.0 * tono, 0.9, 0.6), 1.0)
+    suma(mut v, 0.11, campana(3520.0 * tono, 1.0, 0.7), 1.0)
+    for _ in 0..18u64 {
+        let (en, hz) = (0.05 + azar.entre(0.06, 0.4), azar.entre(4000.0, 7500.0))
+        suma(mut v, en, campana(hz * tono, 0.2, 0.08), azar.entre(0.3, 0.8))
+    }
+    v
+}
+
+// ---- papel y cámara -----------------------------------------------------------------
+
+/// Una hoja que se desliza por la mesa.
+priv fn papel(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = blanco(mut azar, 0.35)
+    for i in 0..v.len() { if azar.uno() > 0.99 { v[i] += 2.0 } }
+    banda(mut v, 1800.0 * tono, 8000.0 * tono, 4)
+    for i in 0..v.len() { v[i] *= std.f32.pow(std.num.max(std.f32.sin(MEDIA * segundo(i) / 0.35), 0.0), 1.5) }
+    v
+}
+priv fn papel_corto(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = blanco(mut azar, 0.12)
+    for i in 0..v.len() { if azar.uno() > 0.985 { v[i] += azar.blanco() * 3.0 } }
+    banda(mut v, 1500.0 * tono, 9000.0 * tono, 4)
+    for i in 0..v.len() { v[i] *= caida(segundo(i), 0.001, 0.08) }
+    v
+}
+/// Cinta que se despega.
+priv fn cinta(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = blanco(mut azar, 0.28)
+    banda(mut v, 1200.0 * tono, 10000.0 * tono, 4)
+    let fase: f32 = 0.0
+    for i in 0..v.len() {
+        let t = segundo(i)
+        fase = vuelta(fase, 90.0 + 170.0 * t / 0.28)
+        v[i] *= if fase < 0.5 { caida(t, 0.01, 0.3) } else { 0.0 }
+    }
+    v
+}
+/// Un marcador que raya siete veces por segundo.
+priv fn marcador(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = blanco(mut azar, 0.5)
+    banda(mut v, 2500.0 * tono, 7000.0 * tono, 4)
+    let fase: f32 = 0.0
+    for i in 0..v.len() {
+        let t = segundo(i)
+        fase = vuelta(fase, (2400.0 + 1000.0 * t) * tono)
+        let raya = std.f32.pow(std.f32.abs(std.f32.sin(VUELTA * 7.0 * t)), 0.6)
+        v[i] = (v[i] + 0.15 * std.f32.sin(VUELTA * fase)) * raya * std.f32.sqrt(std.num.max(std.f32.sin(MEDIA * t / 0.5), 0.0))
+    }
+    v
+}
+/// La cámara del teléfono: dos chasquidos.
+priv fn obturador(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.115)
+    suma(mut v, 0.0, soplo(mut azar, 0.03, 2000.0 * tono, 10000.0 * tono, 0.0005, 0.02, 1.0), 1.0)
+    suma(mut v, 0.055, soplo(mut azar, 0.03, 2000.0 * tono, 10000.0 * tono, 0.0005, 0.02, 1.0), 0.8)
+    v
+}
+/// El flash se carga y dispara.
+priv fn flash(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.75)
+    let s = resbala(2000.0 * tono, 9000.0 * tono, 0.45)
+    for i in 0..s.len() { v[i] = s[i] * 0.25 * segundo(i) / 0.45 }
+    suma(mut v, 0.45, obturador(tono, mut azar), 1.0)
+    suma(mut v, 0.45, soplo(mut azar, 0.3, 3000.0 * tono, 12000.0 * tono, 0.001, 0.25, 0.6), 1.0)
+    v
+}
+
+// ---- digital y cinta ------------------------------------------------------------------
+
+/// Tartamudeo digital: seis trozos de onda cuadrada y aire.
+priv fn glitch(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = soplo(mut azar, 0.2, 3000.0, 12000.0, 0.001, 0.2, 0.3)
+    let alturas: [f32; 4] = [2200.0, 3300.0, 4400.0, 5500.0]
+    for k in 0..6u64 {
+        let hz = alturas[azar.crudo() % 4] * tono
+        let desde = muestras(0.035 * k.to_f32())
+        let fase: f32 = 0.0
+        for i in 0..1200u64 {
+            fase = vuelta(fase, hz)
+            let s = std.f32.sin(MEDIA * i.to_f32() / 1199.0)
+            let c: f32 = if fase < 0.5 { 0.3 } else { -0.3 }
+            if desde + i < v.len() { v[desde + i] += c * s * s }
+        }
+    }
+    v
+}
+priv fn glitch_largo(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.6)
+    for k in 0..3u64 { let g = glitch(tono, mut azar); suma(mut v, 0.2 * k.to_f32(), g, azar.entre(0.6, 1.0)) }
+    v
+}
+/// La cinta se frena hasta pararse.
+priv fn frenazo(tono: f32) -> Vec<f32> {
+    let v = mudo(0.8)
+    let fases: [f32; 3] = [0.0, 0.0, 0.0]
+    let hz: [f32; 3] = [880.0, 1320.0, 1760.0]
+    for i in 0..v.len() {
+        let u = segundo(i) / 0.8
+        let va: f32 = if u < 0.2 { 1.0 } else { std.f32.exp(0.0 - 5.0 * (u - 0.2)) }
+        for k in 0..3u64 { fases[k] = vuelta(fases[k], hz[k] * tono * va); v[i] += 2.0 * fases[k] - 1.0 }
+    }
+    banda(mut v, 400.0, 8000.0, 4)
+    for i in 0..v.len() { let u = segundo(i) / 0.8; if u >= 0.2 { v[i] *= 1.0 - (u - 0.2) / 0.8 } }
+    v
+}
+priv fn rebobina(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = blanco(mut azar, 0.8)
+    banda(mut v, 2000.0 * tono, 9000.0 * tono, 4)
+    let (fase, corte): (f32, f32) = (0.0, 0.0)
+    for i in 0..v.len() {
+        let t = segundo(i)
+        fase = vuelta(fase, 1500.0 * tono * std.f32.pow(4.5, t / 0.8) * (1.0 + 0.15 * std.f32.sin(VUELTA * 9.0 * t)))
+        corte = vuelta(corte, 24.0)
+        v[i] = if corte < 0.5 { (0.5 * std.f32.sin(VUELTA * fase) + v[i]) * std.f32.sqrt(std.num.max(std.f32.sin(MEDIA * t / 0.8), 0.0)) } else { 0.0 }
+    }
+    v
+}
+/// Una mano que raya el disco, ida y vuelta.
+priv fn disco(tono: f32, mut azar: Azar) -> Vec<f32> {
+    let v = mudo(0.4)
+    let f = Aire {}
+    for i in 0..v.len() {
+        let va = std.f32.abs(std.f32.cos(VUELTA * 2.5 * segundo(i)))
+        v[i] = f.paso(azar.blanco(), 2.0 * (400.0 + 2600.0 * va) * tono, 0.15) * std.f32.pow(va, 0.7)
+    }
+    v
+}
+
+priv fn pico_de(v: Vec<f32>) -> f32 {
+    let p: f32 = 0.0
+    for x in v { p = std.f32.max(p, std.f32.abs(x)) }
+    p
+}
+test "cada efecto es el mismo cada vez, y distinto de los demás y de su otra toma" {
+    let n = nombres()
+    assert n.len() == 46
+    let vistos: Vec<Vec<f32>> = []
+    for i in 0..n.len() {
+        let v = efecto(n[i], 1.0, 0)
+        assert v == efecto(n[i], 1.0, 0)
+        assert v != efecto(n[i], 1.06, 0)
+        for o in vistos { assert v != o }
+        vistos.push(v.clone())
+    }
+    assert efecto("tecla", 1.0, 0) != efecto("tecla", 1.0, 1)
+    assert efecto("zas", 1.0, 0).len() == 0
+    assert ficha("zas") is .None
+}
+test "todo efecto suena fuerte, no se pasa de su tope ni salta en los bordes" {
+    for nombre in nombres() {
+        let .Some(f) = ficha(nombre) else { assert false; return }
+        let v = efecto(nombre, 1.0, 0)
+        assert v.len() > 1000
+        assert std.f32.abs(v[0]) < 0.001 && v[v.len() - 1] == 0.0
+        let p = pico_de(v)
+        assert p <= TOPE_SOLO && p > 0.35
+        assert f.ancla >= 0.0 && muestras(f.ancla) <= v.len() && f.baja > 0.0
+    }
+}

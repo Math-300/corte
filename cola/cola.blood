@@ -1,0 +1,185 @@
+/// Quién hace qué video y en qué orden.
+///
+/// Un editor lleva un video de principio a fin y otro distinto lo revisa. Se edita en paralelo, hasta `cupo` a la vez.
+/// El MP4 se hace después del visto bueno y de dos en dos. Medido el 29-dic-2026 en 2 núcleos, video de 20 s:
+/// uno solo tarda 45 s; dos a la vez, 28 s por video; cinco a la vez, 28 s por video, pero el primero sale a los 139 s.
+namespace cola
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Estado { EnFila, Editando, PorRevisar, Revisando, Espera, PorHacer, Haciendo, Listo, Atascado }
+
+pub const NADIE: u64 = 999999
+/// Una máquina que pasa este tiempo sin dar señal se cayó, y un editor deja de contarse entre los presentes.
+pub const SILENCIO_MS: u64 = 300000
+/// Un editor con un video tiene más: mirar fotos y pensar no pasa por la mesa. Después el video vuelve a la fila con todo lo que ya tenía.
+pub const PACIENCIA_MS: u64 = 900000
+pub const INTENTOS: u64 = 3
+
+@derive(Copy, std.Json)
+pub struct Ficha { pub id: u64, pub estado: Estado = .EnFila, pub editor: u64 = NADIE, pub hizo: u64 = NADIE, pub latido: u64 = 0, pub intentos: u64 = 0 }
+
+/// El orden de `fichas` es el orden de la fila.
+/// `solo` es que no hay otro editor activo que pueda revisar.
+@derive(std.Json)
+pub struct Cola { pub fichas: Vec<Ficha>, pub editores: u64, pub cupo: u64, pub renders: u64 = 2, pub pausa: bool = false, pub sigue: u64 = 0, pub solo: bool = false }
+
+pub fn Cola.nueva(editores: u64, cupo: u64) -> Cola { Cola { fichas: [], editores, cupo } }
+
+/// Pone un video al final de la fila y devuelve su número.
+pub fn Cola.mete(mut c: Cola) -> u64 {
+    let id = c.sigue
+    c.sigue += 1
+    c.fichas.push(Ficha { id })
+    id
+}
+pub fn Cola.donde(c: Cola, id: u64) -> Option<u64> {
+    for i in 0..c.fichas.len() { if c.fichas[i].id == id { return .Some(i) } }
+    .None
+}
+pub fn Cola.es(c: Cola, id: u64, e: Estado) -> bool {
+    let .Some(i) = c.donde(id) else { return false }
+    c.fichas[i].estado == e
+}
+pub fn Cola.cuantos(c: Cola, e: Estado) -> u64 {
+    let n: u64 = 0
+    for f in c.fichas { if f.estado == e { n += 1 } }
+    n
+}
+/// Alguien lo está trabajando ahora.
+pub fn Cola.en_manos(c: Cola, id: u64) -> bool { c.es(id, .Editando) || c.es(id, .Revisando) }
+pub fn Cola.ocupados(c: Cola) -> u64 { c.cuantos(.Editando) + c.cuantos(.Revisando) }
+/// Queda algo que un editor pueda hacer, ahora o cuando otro termine.
+pub fn Cola.queda(c: Cola) -> bool { c.ocupados() + c.cuantos(.EnFila) + c.cuantos(.PorRevisar) > 0 }
+/// El video que tiene un editor.
+pub fn Cola.de(c: Cola, editor: u64) -> Option<u64> {
+    for f in c.fichas { if f.editor == editor && (f.estado == .Editando || f.estado == .Revisando) { return .Some(f.id) } }
+    .None
+}
+
+/// El editor pide trabajo. Si ya tenía uno le devuelve ese mismo: así retoma después de una caída.
+/// Primero se revisa lo hecho y luego se empieza lo nuevo, para que los videos salgan y no se acumulen a medias.
+pub fn Cola.toma(mut c: Cola, editor: u64, ahora: u64) -> Option<u64> {
+    if editor >= c.editores { return .None }
+    if c.de(editor) is .Some(id) { return .Some(id) }
+    if c.pausa || c.ocupados() >= c.cupo { return .None }
+    for i in 0..c.fichas.len() {
+        let f = c.fichas[i]
+        // Nadie revisa lo suyo, salvo que sea el único que hay.
+        if f.estado == .PorRevisar && (f.hizo != editor || c.solo || c.editores == 1 || c.cupo == 1) { return .Some(c.da(i, editor, .Revisando, ahora)) }
+    }
+    for i in 0..c.fichas.len() { if c.fichas[i].estado == .EnFila { return .Some(c.da(i, editor, .Editando, ahora)) } }
+    .None
+}
+fn Cola.da(mut c: Cola, i: u64, editor: u64, e: Estado, ahora: u64) -> u64 {
+    c.fichas[i].estado = e
+    c.fichas[i].editor = editor
+    c.fichas[i].latido = ahora
+    c.fichas[i].id
+}
+fn Cola.suyo(c: Cola, id: u64, editor: u64) -> Option<u64> {
+    let .Some(i) = c.donde(id) else { return .None }
+    let f = c.fichas[i]
+    if f.editor == editor && (f.estado == .Editando || f.estado == .Revisando) { .Some(i) } else { .None }
+}
+
+/// Señal de vida. Falso quiere decir que el video ya no es suyo: el editor suelta y no escribe más.
+pub fn Cola.late(mut c: Cola, id: u64, editor: u64, ahora: u64) -> bool {
+    let .Some(i) = c.suyo(id, editor) else { return false }
+    c.fichas[i].latido = ahora
+    true
+}
+/// Terminó su parte: lo editado pasa a revisión y lo revisado queda esperando el visto bueno.
+pub fn Cola.entrega(mut c: Cola, id: u64, editor: u64) -> bool {
+    let .Some(i) = c.suyo(id, editor) else { return false }
+    if c.fichas[i].estado == .Editando { c.fichas[i].hizo = editor; c.fichas[i].estado = .PorRevisar }
+    else { c.fichas[i].estado = .Espera; c.fichas[i].intentos = 0 }
+    c.fichas[i].editor = NADIE
+    true
+}
+/// Quien revisa lo devuelve: va de primero, para que no se enfríe.
+pub fn Cola.devuelve(mut c: Cola, id: u64, editor: u64) -> bool {
+    let .Some(i) = c.suyo(id, editor) else { return false }
+    if c.fichas[i].estado != .Revisando { return false }
+    c.tropieza(i, .EnFila)
+    true
+}
+/// Un tropiezo más. Al tercero deja de dar vueltas y lo mira una persona.
+fn Cola.tropieza(mut c: Cola, i: u64, vuelve: Estado) {
+    c.fichas[i].intentos += 1
+    c.fichas[i].editor = NADIE
+    c.fichas[i].estado = if c.fichas[i].intentos >= INTENTOS { .Atascado } else { vuelve }
+    c.adelanta(i)
+}
+fn Cola.adelanta(mut c: Cola, i: u64) {
+    let f = c.fichas[i]
+    try { let _ = c.fichas.remove(i)?; c.fichas.insert(0, f)? } catch { _ => {} }
+}
+
+/// El visto bueno: recién ahí se gasta máquina.
+pub fn Cola.aprueba(mut c: Cola, id: u64) -> bool {
+    let .Some(i) = c.donde(id) else { return false }
+    if c.fichas[i].estado != .Espera { return false }
+    c.fichas[i].estado = .PorHacer
+    true
+}
+/// Pide cambios sobre algo terminado: vuelve de primero a la fila.
+pub fn Cola.corrige(mut c: Cola, id: u64) -> bool {
+    let .Some(i) = c.donde(id) else { return false }
+    let e = c.fichas[i].estado
+    if e != .Espera && e != .Listo && e != .Atascado { return false }
+    c.fichas[i].estado = .EnFila
+    c.fichas[i].intentos = 0
+    c.adelanta(i)
+    true
+}
+/// Se tocó algo que ya estaba listo o por hacerse: necesita otra vez el visto bueno.
+pub fn Cola.reabre(mut c: Cola, id: u64) {
+    let .Some(i) = c.donde(id) else { return }
+    let e = c.fichas[i].estado
+    if e == .Listo || e == .PorHacer || e == .Haciendo { c.fichas[i].estado = .Espera }
+}
+
+/// La máquina toma el próximo video aprobado, si tiene lugar.
+pub fn Cola.hace(mut c: Cola, ahora: u64) -> Option<u64> {
+    if c.cuantos(.Haciendo) >= c.renders { return .None }
+    for i in 0..c.fichas.len() { if c.fichas[i].estado == .PorHacer { return .Some(c.da(i, NADIE, .Haciendo, ahora)) } }
+    .None
+}
+/// La máquina sigue en eso. Falso quiere decir que el video cambió y ese MP4 ya no sirve.
+pub fn Cola.late_maquina(mut c: Cola, id: u64, ahora: u64) -> bool {
+    let .Some(i) = c.donde(id) else { return false }
+    if c.fichas[i].estado != .Haciendo { return false }
+    c.fichas[i].latido = ahora
+    true
+}
+pub fn Cola.hecho(mut c: Cola, id: u64, bien: bool) -> bool {
+    let .Some(i) = c.donde(id) else { return false }
+    if c.fichas[i].estado != .Haciendo { return false }
+    if bien { c.fichas[i].estado = .Listo; c.fichas[i].intentos = 0 } else { c.tropieza(i, .PorHacer) }
+    true
+}
+
+/// Recupera lo que se quedó sin dueño. Devuelve los videos recuperados.
+pub fn Cola.caduca(mut c: Cola, ahora: u64) -> Vec<u64> {
+    let mudos: Vec<u64> = []
+    for f in c.fichas {
+        let espera = if f.estado == .Haciendo { SILENCIO_MS } else { PACIENCIA_MS }
+        if (f.estado == .Editando || f.estado == .Revisando || f.estado == .Haciendo) && ahora > f.latido + espera { mudos.push(f.id) }
+    }
+    for id in mudos {
+        let .Some(i) = c.donde(id) else { continue }
+        let e = c.fichas[i].estado
+        c.tropieza(i, if e == .Editando { .EnFila } else if e == .Revisando { .PorRevisar } else { .PorHacer })
+    }
+    mudos
+}
+
+/// Que sea el próximo.
+pub fn Cola.primero(mut c: Cola, id: u64) {
+    if c.donde(id) is .Some(i) { c.adelanta(i) }
+}
+pub fn Cola.retira(mut c: Cola, id: u64) -> bool {
+    let .Some(i) = c.donde(id) else { return false }
+    try { let _ = c.fichas.remove(i)? } catch { _ => { return false } }
+    true
+}

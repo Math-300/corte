@@ -1,0 +1,18 @@
+Package {
+    name: "corte"
+    version: "0.0.1"
+    deps: [
+        Dep { name: "kilat.geom" }
+        Dep { name: "kilat.font" }
+        Dep { name: "kilat.gfx" }
+        Dep { name: "kilat.h264" }
+        Dep { name: "kilat.sound" }
+        Dep { name: "sonido" }
+        Dep { name: "leer" }
+        Dep { name: "h264" }
+        Dep { name: "hevcdec" }
+        Dep { name: "korotkoff" }
+        Dep { name: "bloodstream" }
+        Dep { name: "image", source: .Blood }
+    ]
+}

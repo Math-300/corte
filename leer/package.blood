@@ -1,0 +1,10 @@
+/// Prepara los decodificadores de H.264 y HEVC con lo que trae un MP4 o MOV.
+Package {
+    name: "leer"
+    version: "0.0.1"
+    src: "."
+    deps: [
+        Dep { name: "h264" }
+        Dep { name: "hevcdec" }
+    ]
+}

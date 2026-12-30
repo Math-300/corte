@@ -1,0 +1,688 @@
+/// La biblioteca. Una pieza es una función del tiempo: recibe la escena, el estilo y los tonos, y dibuja. No guarda nada entre cuadros.
+/// Para añadir una: escribir la función, nombrarla en `piezas` y llamarla en `dibuja`.
+namespace corte
+
+pub fn piezas() -> Vec<str> { ["golpe", "apilado", "voz", "cifra", "barras", "lista", "versus", "chat", "cita", "cinta", "buscador", "curva", "avisos", "pasos", "tacha", "tarjetas"] }
+
+pub fn dibuja(mut l: Lienzo, e: Escena, propio: Estilo, t: f32) {
+    // Una escena corta se mueve más aprisa: la entrada nunca se come el tiempo de leer.
+    let est = propio
+    est.hz = std.num.max(propio.hz, 2.2 / std.num.max(e.dura, 0.3))
+    let c = est.en(e.suelo) ?? est.base
+    let velo: f32 = 0.0
+    // Entera no queda debajo del texto: se ve sobre el suelo del estilo y no pide velo.
+    if e.se_ve() && e.encuadre != "entero" { let (claros, v) = est.sobre_toma(); c = claros; velo = v }
+    l.suelo = c.suelo
+    l.velo = velo
+    l.suelo_velado = c.suelo
+    l.caja(0.0, 0.0, ANCHO, ALTO, 0.0, c.suelo)
+    if e.se_ve() { l.grabacion(e, e.desde.to_f64() + l.va.to_f64()) }
+    if velo > 0.0 { l.vela(velo) }
+    let antes = l.mat
+    if e.pieza != "golpe" && e.pieza != "versus" && e.pieza != "cinta" {
+        // Las reglas miran la escena en su tamaño final, sin el acercamiento.
+        let g = if l.repasa { 1.0 } else { mezcla(0.97, 1.0, tramo(t, 0.0, e.dura)) }
+        // Lo que va centrado crece desde el medio; lo demás, desde el margen.
+        let eje = if e.pieza == "voz" && centrado(e.subtitulo) { ANCHO / 2.0 } else { MARGEN }
+        let medio = sitio(e.lugar).centro
+        l.mat = antes.mul(kilat.geom.Mat.shift(eje, medio)).mul(kilat.geom.Mat.scale(g, g)).mul(kilat.geom.Mat.shift(0.0 - eje, 0.0 - medio))
+    }
+    if e.pieza == "golpe" { golpe(mut l, e, est, c, t) }
+    else if e.pieza == "apilado" { apilado(mut l, e, est, c, t) }
+    else if e.pieza == "voz" { voz(mut l, e, est, c, t) }
+    else if e.pieza == "cifra" { cifra(mut l, e, est, c, t) }
+    else if e.pieza == "barras" { barras(mut l, e, est, c, t) }
+    else if e.pieza == "lista" { lista(mut l, e, est, c, t) }
+    else if e.pieza == "versus" { versus(mut l, e, est, c, t) }
+    else if e.pieza == "chat" { chat(mut l, e, est, c, t) }
+    else if e.pieza == "cita" { cita(mut l, e, est, c, t) }
+    else if e.pieza == "cinta" { cinta(mut l, e, est, c, t) }
+    else if e.pieza == "buscador" { buscador(mut l, e, est, c, t) }
+    else if e.pieza == "curva" { curva(mut l, e, est, c, t) }
+    else if e.pieza == "avisos" { avisos(mut l, e, est, c, t) }
+    else if e.pieza == "pasos" { pasos(mut l, e, est, c, t) }
+    else if e.pieza == "tacha" { tacha(mut l, e, est, c, t) }
+    else if e.pieza == "tarjetas" { tarjetas(mut l, e, est, c, t) }
+    l.mat = antes
+    if e.titulo.len() > 0 && e.se_ve() { rotulo(mut l, e.titulo, est, c, t) }
+}
+
+/// Una palabra por golpe, tan grande como quepa. La resaltada llena la pantalla de acento.
+priv fn golpe(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    let ps = palabras_de(e.texto)
+    if ps.len() == 0 { return }
+    // La última se queda el doble: es la que se recuerda.
+    let paso = e.dura / (ps.len() + 1).to_f32()
+    let toca = marcadas(ps, e.resalta)
+    for j in 0..ps.len() {
+        let cae = paso * j.to_f32()
+        if !toca[j] { l.suena(cae, "golpe-seco", if j == 0 { 2 } else { 1 }, 1.0); continue }
+        l.suena(cae, "golpe-grave", 3, 1.0)
+        // Antes del golpe grande, la tensión, si hay sitio para oírla.
+        if cae >= 0.8 && !toca[j - 1] { l.suena(cae, "subida", 2, 1.0) }
+    }
+    let i = std.num.min((t / paso).to_u64(), ps.len() - 1)
+    let dentro = t - paso * i.to_f32()
+    let tinta = c.tinta
+    if toca[i] { l.suelo = c.acento; l.caja(0.0, 0.0, ANCHO, ALTO, 0.0, c.acento); tinta = c.sobre }
+    let tam = l.encaja(est.titular, ps[i], 560.0, UTIL)
+    let g = 1.0 + 0.16 * (1.0 - frena(tramo(dentro, 0.0, 0.22)))
+    let antes = l.mat
+    l.mat = antes.mul(kilat.geom.Mat.shift(MARGEN, CENTRO)).mul(kilat.geom.Mat.scale(g, g))
+    l.texto(est.titular, ps[i], l.tinta(est.titular, ps[i], tam).entra, tam * 0.34, tam, tinta)
+    l.mat = antes
+}
+
+priv fn signo(b: u8) -> str { if b == 44 { "," } else if b == 45 { "−" } else { "." } }
+/// Lo que avanza un signo dentro de una cifra: el menos lleva aire para no pegarse al número.
+priv fn avance(mut l: Lienzo, tipo: Tipo, b: u8, tam: f32) -> f32 { l.mide(tipo, signo(b), tam) + (if b == 45 { tam * 0.05 } else { 0.0 }) }
+/// El aire antes de la unidad: «65%» va junto; «45 minutos» lleva su espacio.
+priv fn aire(uni: str, tam: f32) -> f32 {
+    let letras: u64 = 0
+    for _ in uni.chars() { letras += 1 }
+    if letras > 1 { tam * 0.14 } else { tam * 0.04 }
+}
+priv fn medida(mut l: Lienzo, tipo: Tipo, n: str, uni: str, tam: f32) -> f32 {
+    let w: f32 = 0.0
+    let cero = l.mide(tipo, "0", tam)
+    // Lo que ocupa cada signo, y hasta dónde llega la tinta del último.
+    let tope: f32 = 0.0
+    for b in std.bytes.of_str(n) {
+        if b < 48 || b > 57 { w += avance(mut l, tipo, b, tam); continue }
+        let q = l.tinta(tipo, "${b - 48}", tam)
+        tope = w + (cero - l.mide(tipo, "${b - 48}", tam)) / 2.0 + q.derecha
+        w += cero
+    }
+    if uni.len() > 0 { tope = w + aire(uni, tam) + l.tinta(tipo, uni, tam * 0.5).derecha }
+    std.num.max(w, tope)
+}
+
+/// El título de una gráfica. Devuelve la línea base que seguiría.
+priv fn titulo(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) -> f32 {
+    let y: f32 = 400.0
+    for r in l.renglones(est.titular, e.texto, 118.0, UTIL) {
+        let k = est.llega(t)
+        l.texto(est.titular, r, MARGEN, y + (1.0 - k) * 60.0, 118.0, tenue(c.tinta, tramo(t, 0.0, 0.2)))
+        y += 116.0
+    }
+    y
+}
+
+/// Columnas que crecen una tras otra. Solo la resaltada lleva acento.
+priv fn barras(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if e.datos.len() == 0 { return }
+    let y = titulo(mut l, e, est, c, t)
+    let suelo: f32 = 1420.0
+    let max: f64 = 0.0
+    for d in e.datos { max = std.num.max(max, d.valor) }
+    if max <= 0.0 { return }
+    let hueco: f32 = 32.0
+    let n = e.datos.len().to_f32()
+    let w = (UTIL - hueco * (n - 1.0)) / n
+    let alto = suelo - y - 120.0
+    let tam: f32 = 76.0
+    for d in e.datos { tam = std.num.min(tam, l.encaja(est.texto, d.nombre, 76.0, w * 0.92)) }
+    // Un tic por barra cuando llega arriba (0,24 s después de salir), cada vez más agudo.
+    for i in 0..e.datos.len() {
+        let llega = 0.2 + i.to_f32() * 0.09 + 0.24
+        l.serie(llega, "tic", 0.85 + 0.09 * i.to_f32())
+        if e.datos[i].nombre == e.resalta { l.suena(llega, cierre_de(e.datos[i].unidad), 3, 1.0) }
+    }
+    for i in 0..e.datos.len() {
+        // La barra y su número suben con el mismo reloj: en cualquier cuadro la altura dice lo que dice el número.
+        let k = frena(tramo(t - 0.2 - i.to_f32() * 0.09, 0.0, 0.55))
+        if k <= 0.0 { continue }
+        let x = MARGEN + (w + hueco) * i.to_f32()
+        let h = alto * (e.datos[i].valor / max).to_f32() * k
+        let es = e.datos[i].nombre == e.resalta
+        l.caja(x, suelo - h, w, h, est.radio / 2.0, if es { c.acento } else { mezcla_color(c.suelo, c.tinta, 0.26) })
+        // Cuenta con los decimales del valor final y se detiene justo en él, sin rebote.
+        let v = escribe(e.datos[i].valor * k.to_f64(), decimales(e.datos[i].valor))
+        let vt = l.encaja(est.titular, numero(e.datos[i].valor), 104.0, w)
+        l.texto(est.titular, v, x, suelo - h - 34.0, vt, if es && vt >= 80.0 { c.acento } else { c.tinta })
+        l.texto(est.texto, e.datos[i].nombre, x, suelo + 74.0, tam, c.tinta)
+    }
+}
+
+/// Un punto de la lista ya partido en renglones.
+struct Punto { renglones: Vec<str>, alto: f32 }
+priv fn puntos(mut l: Lienzo, e: Escena, est: Estilo, tam: f32) -> Vec<Punto> {
+    let out: Vec<Punto> = []
+    for r in e.lineas {
+        let rs = l.renglones(est.titular, r, tam, UTIL - tam * 1.3)
+        let alto = rs.len().to_f32() * tam * 0.98
+        out.push(Punto { renglones: rs, alto })
+    }
+    out
+}
+priv fn alto_puntos(ps: Vec<Punto>, tam: f32) -> f32 {
+    let n = tam * 0.5 * (ps.len() - 1).to_f32()
+    for p in ps { n += p.alto }
+    n
+}
+
+/// Puntos que se van marcando con su visto. El que toca va encendido, los ya dichos se apagan, y al final se leen todos.
+priv fn lista(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if e.lineas.len() == 0 { return }
+    let cada = std.num.clamp((e.dura - 1.0) / e.lineas.len().to_f32(), 0.1, 0.8)
+    let tam: f32 = 160.0
+    let ps = puntos(mut l, e, est, tam)
+    while alto_puntos(ps, tam) > PISO - TECHO - 60.0 && tam > 60.0 { tam -= 6.0; ps = puntos(mut l, e, est, tam) }
+    let y = CENTRO - alto_puntos(ps, tam) / 2.0
+    let lado = tam * 0.92
+    // Lo ya dicho se apaga, pero solo hasta donde todavía se lee.
+    let apaga: f32 = 0.58
+    while apaga < 1.0 && contraste(mezcla_color(c.suelo, c.tinta, apaga), c.suelo) < (if tam >= 80.0 { 3.1 } else { 4.6 }) { apaga = std.num.min(apaga + 0.06, 1.0) }
+    let fin = e.sale(e.lineas.len() - 1, 0.0, cada) + cada
+    let todos = tramo(t, fin, fin + 0.3)
+    // Suena el visto, que empieza a dibujarse 0,14 s después de que entra el punto.
+    for i in 0..ps.len() { l.suena(e.sale(i, 0.0, cada) + 0.14 + ASOMA, "pop", 2, 1.0 + 0.07 * i.to_f32()) }
+    for i in 0..ps.len() {
+        let va = t - e.sale(i, 0.0, cada)
+        let k = est.llega(va)
+        if k > 0.0 {
+            let luz = if i + 1 == ps.len() { 1.0 } else { std.num.max(todos, 1.0 - (1.0 - apaga) * tramo(t, e.sale(i + 1, 0.0, cada), e.sale(i + 1, 0.0, cada) + 0.2)) }
+            let (cx, cy) = (MARGEN + lado / 2.0, y + tam * 0.46)
+            let r = lado * k / 2.0
+            l.caja(cx - r, cy - r, r * 2.0, r * 2.0, if est.radio > 30.0 { r } else { est.radio }, mezcla_color(c.suelo, c.acento, luz))
+            let q = lado / 104.0
+            l.trazo([[cx - 24.0 * q, cy + 2.0 * q], [cx - 6.0 * q, cy + 22.0 * q], [cx + 26.0 * q, cy - 20.0 * q]], 14.0 * q, frena(tramo(va, 0.14, 0.38)), c.sobre)
+            let x = MARGEN + tam * 1.3
+            l.recorte(x - 10.0, y - tam * 0.2, ANCHO, ps[i].alto + tam * 0.4, 0.0)
+            for j in 0..ps[i].renglones.len() {
+                l.texto(est.titular, ps[i].renglones[j], x - (1.0 - k) * UTIL, y + tam * (0.79 + 0.98 * j.to_f32()), tam, mezcla_color(c.suelo, c.tinta, luz))
+            }
+            l.fin()
+        }
+        y += ps[i].alto + tam * 0.5
+    }
+}
+
+/// Dos ideas parten la pantalla y la resaltada le quita el terreno a la otra. Al ganar se estrecha y crece a lo alto.
+priv fn versus(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if e.lineas.len() < 2 { return }
+    let arriba = e.lineas[0] == e.resalta
+    // Gana a media escena, pero siempre con más de un segundo por delante para asentarse y leerse.
+    let gana = std.num.max(std.num.min(e.dura * 0.42, e.dura - 1.3), 0.12)
+    // Con `cuando`, la segunda idea entra al decirse, y se decide después de que entró.
+    let entra = e.sale(1, 0.0, 0.0)
+    if e.cuando.len() > 1 { gana = std.num.max(std.num.min(entra + 0.7, e.dura - 0.9), entra + 0.2) }
+    let cae = gana + aterriza(est.hz, est.freno)
+    l.suena(cae, "golpe-grave", 3, 1.0)
+    if cae >= 0.8 { l.suena(cae, "subida", 2, 1.0) }
+    let k = est.llega(t - gana)
+    // Abajo hay menos sitio libre que arriba: la que pierde necesita más pantalla para leerse.
+    let queda: f32 = if arriba { 0.62 } else { 0.32 }
+    let corte = ALTO * mezcla(mezcla(1.0, 0.5, est.llega(t - entra)), queda, k)
+    let crece = Tipo { fuente: est.titular.fuente, grosor: est.titular.grosor, ancho: mezcla(est.titular.ancho, 75.0, std.num.clamp(k, 0.0, 1.0)), junta: mezcla(est.titular.junta, 0.0, std.num.clamp(k, 0.0, 1.0)) }
+    // Los renglones se deciden una vez, con el tamaño del final: si cambiaran a mitad del movimiento, la frase saltaría.
+    let fin = Tipo { fuente: est.titular.fuente, grosor: est.titular.grosor, ancho: 75.0, junta: 0.0 }
+    let uno = grandes(mut l, if arriba { fin } else { est.titular }, e.lineas[0], ALTO * queda - TECHO)
+    let dos = grandes(mut l, if arriba { est.titular } else { fin }, e.lineas[1], PISO - ALTO * queda)
+    // Al decidirse, la que pierde cede también en letra: con la misma en las dos solo se ve una pantalla partida.
+    let manda = if arriba { cabe_media(mut l, fin, uno, 0.0, ALTO * queda) } else { cabe_media(mut l, fin, dos, ALTO * queda, ALTO) }
+    let cede = mezcla(640.0, std.num.max(manda * 0.7, 56.0), std.num.clamp(k, 0.0, 1.0))
+    // Quien gana va en el contraste más fuerte y no en el acento: en varios estilos es rojo, y ahí se lee como lo que está mal.
+    media(mut l, if arriba { crece } else { est.titular }, uno, 0.0, corte, if arriba { 640.0 } else { cede }, if arriba { c.tinta } else { c.suelo }, if arriba { c.suelo } else { c.tinta })
+    media(mut l, if arriba { est.titular } else { crece }, dos, corte, ALTO, if arriba { cede } else { 640.0 }, if arriba { c.suelo } else { c.tinta }, if arriba { c.tinta } else { c.suelo })
+}
+/// Un mensaje ya medido.
+struct Burbuja { renglones: Vec<str>, tam: f32, ancho: f32, alto: f32 }
+priv fn con_suelta(bs: Vec<Burbuja>) -> bool {
+    for b in bs { if quedan_solas(b.renglones) > 0 { return true } }
+    false
+}
+priv fn mas_ancha(bs: Vec<Burbuja>) -> f32 {
+    let w: f32 = 0.0
+    for b in bs { w = std.num.max(w, b.ancho) }
+    w
+}
+priv fn burbujas(mut l: Lienzo, e: Escena, est: Estilo, tam: f32) -> Vec<Burbuja> {
+    let out: Vec<Burbuja> = []
+    for m in e.lineas {
+        let q = if m == e.resalta { tam * 1.7 } else { tam }
+        let rs = l.renglones(est.texto, m, q, UTIL * 0.86 - q)
+        let w: f32 = 0.0
+        for r in rs { w = std.num.max(w, l.mide(est.texto, r, q)) }
+        let alto = q * (1.1 * rs.len().to_f32() + 0.62)
+        out.push(Burbuja { renglones: rs, tam: q, ancho: w + q, alto })
+    }
+    out
+}
+priv fn alto_burbujas(bs: Vec<Burbuja>) -> f32 {
+    let n: f32 = 0.0
+    for b in bs { n += b.alto + 38.0 }
+    n
+}
+
+/// Una conversación: cada mensaje sale de su esquina y empuja la charla hacia arriba. El resaltado es el remate y va mucho mayor.
+priv fn chat(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if e.lineas.len() == 0 { return }
+    let cada = std.num.clamp((e.dura - 0.9) / e.lineas.len().to_f32(), 0.1, 0.8)
+    // Con uno o dos mensajes, ellos son toda la escena: tienen que llenarla.
+    let tam: f32 = if e.lineas.len() == 1 && e.lineas[0] != e.resalta { 208.0 } else if e.lineas.len() == 2 { if e.resalta.len() == 0 { 196.0 } else { 132.0 } } else { 112.0 }
+    let bs = burbujas(mut l, e, est, tam)
+    while (alto_burbujas(bs) > PISO - TECHO - 30.0 || mas_ancha(bs) > UTIL) && tam > 56.0 { tam -= 4.0; bs = burbujas(mut l, e, est, tam) }
+    // Una palabra suelta en medio se junta con otra si basta con achicar un poco.
+    let menos = tam
+    while menos > tam * 0.72 {
+        let otras = burbujas(mut l, e, est, menos)
+        if !con_suelta(otras) { bs = otras; break }
+        menos -= 4.0
+    }
+    let total: f32 = 0.0
+    for i in 0..bs.len() { total += (bs[i].alto + 38.0) * std.num.clamp(est.llega(t - e.sale(i, 0.0, cada)), 0.0, 1.0) }
+    let y = CENTRO - total / 2.0
+    let gris = mezcla_color(c.suelo, c.tinta, 0.2)
+    // Lo de un lado suena más agudo que lo del otro, y el remate avisa.
+    for i in 0..bs.len() {
+        let sale = e.sale(i, 0.0, cada) + ASOMA
+        if e.lineas[i] == e.resalta { l.suena(sale, "notificacion", 3, 1.0) } else { l.suena(sale, "pop", 2, if i % 2 == 1 { 1.25 } else { 1.0 }) }
+    }
+    for i in 0..bs.len() {
+        let k = est.llega(t - e.sale(i, 0.0, cada))
+        if k <= 0.0 { continue }
+        let b = bs[i]
+        let mio = i % 2 == 1
+        let x = if mio { MARGEN + UTIL - b.ancho } else { MARGEN }
+        let antes = l.mat
+        let (ax, ay) = (if mio { x + b.ancho } else { x }, y + b.alto)
+        l.mat = antes.mul(kilat.geom.Mat.shift(ax, ay)).mul(kilat.geom.Mat.scale(k, k)).mul(kilat.geom.Mat.shift(0.0 - ax, 0.0 - ay))
+        l.suelo = if mio { c.acento } else { gris }
+        l.caja(x, y, b.ancho, b.alto, std.num.max(est.radio, 24.0) * 1.2, l.suelo)
+        for j in 0..b.renglones.len() { l.texto(est.texto, b.renglones[j], x + b.tam * 0.5, y + b.tam * (1.14 + 1.1 * j.to_f32()), b.tam, if mio { c.sobre } else { c.tinta }) }
+        l.mat = antes
+        l.suelo = c.suelo
+        y += (b.alto + 38.0) * std.num.clamp(k, 0.0, 1.0)
+    }
+}
+
+priv fn ancho_de(mut l: Lienzo, tipo: Tipo, rs: Vec<str>, tam: f32) -> f32 {
+    let w: f32 = 0.0
+    for r in rs { let q = l.tinta(tipo, r, tam); w = std.num.max(w, q.derecha + q.entra) }
+    w
+}
+
+/// Un muro de la misma palabra que corre en dos sentidos; un solo renglón lleva acento.
+priv fn cinta(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if e.texto.len() == 0 { return }
+    let tam: f32 = 330.0
+    let paso = tam * 0.86
+    // Nunca menos de media letra: el muro avanza de a `w` y con cero no terminaría.
+    let w = std.num.max(l.mide(est.titular, e.texto, tam) + tam * 0.2, tam * 0.5)
+    // El muro entra lanzado: el aire pasa mientras corre.
+    l.suena(0.3, "barrido-doble", 2, 1.0)
+    let antes = l.mat
+    let (co, se) = (std.f32.cos(0.12), std.f32.sin(0.12))
+    l.mat = antes.mul(kilat.geom.Mat.shift(ANCHO / 2.0, ALTO / 2.0)).mul(kilat.geom.Mat { a: co, b: 0.0 - se, c: se, d: co })
+    let apaga = mezcla_color(c.suelo, c.tinta, 0.22)
+    // Entra lanzado y se queda andando despacio.
+    let anda = t * 230.0 + 900.0 * frena(tramo(t, 0.0, 0.7))
+    for i in 0..9u64 {
+        let va = anda + i.to_f32() * 137.0
+        let resto = va - std.f32.floor(va / w) * w
+        let x = if i % 2 == 0 { resto - w - 900.0 } else { 0.0 - resto - 900.0 }
+        let y = (i.to_f32() - 4.0) * paso + tam * 0.34
+        while x < 900.0 { l.pon(est.titular, e.texto, x, y, tam, if i == 4 { c.acento } else { apaga }); x += w }
+    }
+    l.mat = antes
+}
+
+/// 1234567 como «1.234.567» y 2.5 como «2,5», con hasta dos decimales.
+pub fn numero(v: f64) -> str { escribe(v, decimales(v)) }
+/// Los decimales que hacen falta para escribir `v`: 0, 1 o 2.
+pub fn decimales(v: f64) -> u64 {
+    if std.f64.abs(v - std.f64.round(v)) < 0.0005 { return 0 }
+    if std.f64.abs(v * 10.0 - std.f64.round(v * 10.0)) < 0.005 { 1 } else { 2 }
+}
+/// ¿Se puede escribir tal cual, sin redondearlo a escondidas?
+pub fn exacto(v: f64) -> bool { std.f64.abs(v) <= 1000000000000.0 && std.f64.abs(v * 100.0 - std.f64.round(v * 100.0)) < 0.02 }
+pub fn escribe(v: f64, dec: u64) -> str {
+    let pot: u64 = if dec == 0 { 1 } else if dec == 1 { 10 } else { 100 }
+    let u = std.f64.round(std.f64.abs(v) * pot.to_f64()).to_u64()
+    let n = u / pot
+    let s = ""
+    while n >= 1000 { s = ".${tres(n % 1000)}$s"; n = n / 1000 }
+    s = "$n$s"
+    let d = u % pot
+    if dec == 2 && d < 10 { s = "$s,0$d" } else if dec > 0 { s = "$s,$d" }
+    if v < 0.0 && u > 0 { "-$s" } else { s }
+}
+priv fn tres(n: u64) -> str { if n < 10 { "00$n" } else if n < 100 { "0$n" } else { "$n" } }
+
+/// Lo que sube la tinta del primer renglón sobre su línea base y lo que baja la del último.
+priv fn bordes(mut l: Lienzo, tipo: Tipo, rs: Vec<str>, tam: f32) -> (f32, f32) {
+    if rs.len() == 0 { return (0.0, 0.0) }
+    let (a, b) = (l.tinta(tipo, rs[0], tam), l.tinta(tipo, rs[rs.len() - 1], tam))
+    (a.arriba, b.abajo)
+}
+
+/// Con qué se celebra un número que llega: el dinero suena a caja.
+priv fn cierre_de(unidad: str) -> str {
+    for d in ["$", "US$", "USD", "COP", "MXN", "EUR", "€", "pesos", "dólares"] { if unidad == d { return "caja" } }
+    "campanita"
+}
+/// El último dígito es el que más tarda en quedar: un tic por cada cambio que se alcanza a ver y el cierre cuando se para.
+priv fn suena_contador(mut l: Lienzo, n: str, unidad: str, de: f32, a: f32) {
+    let d: u8 = 48
+    for b in std.bytes.of_str(n) { if b >= 48 && b <= 57 { d = b } }
+    let meta = (d - 48).to_f32() + 10.0
+    let (antes, ultimo): (f32, f32) = (0.0, -1.0)
+    for k in 0..300u64 {
+        let t = k.to_f32() / CUADROS.to_f32()
+        let va = meta * frena(tramo(t, de, a))
+        if meta - va < 0.12 { l.suena(t, cierre_de(unidad), 3, 1.0); return }
+        if std.f32.floor(va) != antes && t - ultimo >= 0.065 { l.serie(t, "tic", 0.9 + 0.35 * va / meta); ultimo = t }
+        antes = std.f32.floor(va)
+    }
+}
+
+/// Un número que rueda cifra por cifra, como un contador mecánico, y lo que significa debajo.
+priv fn cifra(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if e.datos.len() == 0 { return }
+    let n = numero(e.datos[0].valor)
+    let uni = e.datos[0].unidad
+    let tipo = est.titular.abre(0.0)
+    let tam: f32 = 720.0
+    // «%» o «kg» van al lado; una palabra le quitaría el ancho al número, así que va debajo y llena el suyo.
+    let largo: u64 = 0
+    for _ in uni.chars() { largo += 1 }
+    let abajo = largo > 2
+    let lado = if abajo { "" } else { uni }
+    // Varias vueltas: al achicar, las letras se separan un poco y el ancho deja de ser proporcional.
+    for _ in 0..4u64 {
+        let w = medida(mut l, tipo, n, lado, tam)
+        if w > UTIL { tam = tam * UTIL / w }
+    }
+    let nombre = l.renglones(est.texto, e.datos[0].nombre, 104.0, UTIL)
+    let (tu, pie): (f32, f32) = (0.0, 0.0)
+    if abajo {
+        tu = l.encaja(tipo, uni, 280.0, UTIL)
+        // De la base del número a la última línea.
+        pie = 64.0 + tu * 0.98 + 104.0 + 116.0 * (std.num.max(nombre.len(), 1) - 1).to_f32()
+        tam = std.num.min(tam, std.num.max((PISO - TECHO - 40.0 - pie) / 0.74, 260.0))
+    }
+    // Cada cifra ocupa lo mismo que un cero, para que el número no baile al rodar.
+    let cero = l.mide(tipo, "0", tam)
+    // Una coma baja de la base: la unidad se aparta lo mismo.
+    let coma = if abajo { l.tinta(tipo, n, tam).abajo } else { 0.0 }
+    let y = if abajo { CENTRO + (tam * 0.74 - pie - coma) / 2.0 } else { CENTRO + tam * 0.14 }
+    let x = MARGEN
+    // El primer signo trae hueco a su izquierda (un «1» en el sitio de un cero, más): se corre para que quede a plomo con lo de abajo.
+    for b in std.bytes.of_str(n) {
+        let d = if b >= 48 && b <= 57 { "${b - 48}" } else { signo(b) }
+        let suelto = if b >= 48 && b <= 57 { (cero - l.mide(tipo, d, tam)) / 2.0 } else { 0.0 }
+        for q in l.linea(tipo, d, tam).cajas { x -= std.num.max(q[0] + suelto, 0.0) }
+        break
+    }
+    let cuantas: f32 = 0.0
+    for b in std.bytes.of_str(n) { if b >= 48 && b <= 57 { cuantas += 1.0 } }
+    // En una escena corta rueda más aprisa: siempre queda medio segundo con el número quieto.
+    let fin = 0.95 + (cuantas - 1.0) * 0.16
+    let prisa = std.num.min(1.0, std.num.max(e.dura - 0.5, 0.2) / fin)
+    if l.oye { suena_contador(mut l, n, uni, (cuantas - 1.0) * 0.07 * prisa, (0.95 + (cuantas - 1.0) * 0.16) * prisa) }
+    let j: f32 = 0.0
+    let cajas: Vec<[f32; 4]> = []
+    l.recorte(0.0, y - tam * 0.8, ANCHO, tam * 0.92, 0.0)
+    for b in std.bytes.of_str(n) {
+        if b < 48 || b > 57 {
+            for q in l.linea(tipo, signo(b), tam).cajas { cajas.push([x + q[0], q[1], x + q[2], q[3]]) }
+            l.pon(tipo, signo(b), x, y, tam, c.acento)
+            x += avance(mut l, tipo, b, tam)
+            continue
+        }
+        let p = ((b - 48).to_f32() + 10.0) * frena(tramo(t, j * 0.07 * prisa, (0.95 + j * 0.16) * prisa))
+        let piso = std.f32.floor(p)
+        let sube = p - piso
+        for m in 0..2u64 {
+            let d = "${(piso.to_u64() + m) % 10}"
+            let dw = l.mide(tipo, d, tam)
+            let dy = m.to_f32() - sube
+            if dy > -1.0 && dy < 1.0 { l.pon(tipo, d, x + (cero - dw) / 2.0, y + dy * tam * 0.92, tam, c.acento) }
+        }
+        let d = "${b - 48}"
+        let dx = x + (cero - l.mide(tipo, d, tam)) / 2.0
+        for q in l.linea(tipo, d, tam).cajas { cajas.push([dx + q[0], q[1], dx + q[2], q[3]]) }
+        x += cero
+        j += 1.0
+    }
+    l.fin()
+    if t >= fin * prisa { l.marca(n, cajas, 0.0, y, tam, c.acento) }
+    if lado.len() > 0 { l.texto(tipo, lado, x + aire(lado, tam), y, tam * 0.5, c.acento) }
+    let base = y + 170.0
+    if abajo {
+        let q = l.tinta(tipo, uni, tu)
+        l.texto(tipo, uni, MARGEN + q.entra, y + coma + 64.0 + tu * 0.74, tu, c.acento)
+        base = y + coma + 64.0 + tu * 0.98 + 104.0
+    }
+    for r in nombre {
+        let k = est.llega(t - 0.35 * prisa)
+        l.texto(est.texto, r, MARGEN, base + (1.0 - k) * 40.0, 104.0, tenue(c.tinta, tramo(t, 0.35 * prisa, 0.6 * prisa)))
+        base += 116.0
+    }
+}
+
+/// Cada renglón llena el ancho, como un cartel, y sube desde su línea base. Entre renglones hay el mismo aire de tinta a tinta.
+priv fn apilado(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if e.lineas.len() == 0 { return }
+    let tams: Vec<f32> = []
+    let tintas: Vec<Tinta> = []
+    let huecos: Vec<f32> = []
+    let alto: f32 = 0.0
+    // Un renglón corto («1», «Ya») crece hasta que el cartel ocupe la escena; los largos ya llenan el ancho.
+    let tope: f32 = 420.0
+    let cortos: u64 = 0
+    for r in e.lineas {
+        let tam = l.encaja(est.titular, r, tope, UTIL)
+        let q = l.tinta(est.titular, r, tam)
+        alto += q.arriba + q.abajo + tam * 0.12
+        if tam > tope - 1.0 { cortos += 1 }
+    }
+    if cortos > 0 && alto < 900.0 { tope = std.num.min(tope + (900.0 - alto) / 0.74 / cortos.to_f32(), 960.0) }
+    alto = 0.0
+    for i in 0..e.lineas.len() {
+        let tam = l.encaja(est.titular, e.lineas[i], tope, UTIL)
+        let q = l.tinta(est.titular, e.lineas[i], tam)
+        let hueco = if i == 0 { 0.0 } else { std.num.min(tam, tams[i - 1]) * 0.12 }
+        alto += hueco + q.arriba + q.abajo
+        tams.push(tam)
+        tintas.push(q)
+        huecos.push(hueco)
+    }
+    let f = std.num.min(1.0, (PISO - TECHO - 40.0) / alto)
+    let y = CENTRO - alto * f / 2.0
+    // El cartel golpea una vez: cuando llega el renglón resaltado o, si no hay, cuando se completa.
+    let clave = e.lineas.len() - 1
+    for i in 0..e.lineas.len() { if e.lineas[i] == e.resalta { clave = i } }
+    let es = e.lineas[clave] == e.resalta
+    l.suena(clave.to_f32() * 0.11 + aterriza(est.hz, est.freno), if es { "golpe-grave" } else { "golpe-seco" }, if es { 3 } else { 2 }, 1.0)
+    for i in 0..e.lineas.len() {
+        let tam = tams[i] * f
+        let (sube, baja) = (tintas[i].arriba * f, tintas[i].abajo * f)
+        let base = y + huecos[i] * f + sube
+        y = base + baja
+        let k = est.llega(t - i.to_f32() * 0.11)
+        if k <= 0.0 { continue }
+        let aire = tam * 0.14
+        l.recorte(0.0, base - sube - aire, ANCHO, sube + baja + aire + tam * 0.05, 0.0)
+        l.texto(est.titular.abre(k), e.lineas[i], MARGEN + tintas[i].entra * f, base + (1.0 - k) * (sube + baja + aire), tam, if e.lineas[i] == e.resalta { c.acento } else { c.tinta })
+        l.fin()
+    }
+}
+
+/// Subtítulo palabra por palabra. Con otro subtítulo pedido lo dibuja `subtitulos`; este es `caja`: cada palabra aparece
+/// cuando suena, con una caja de acento que salta hasta ella. Las letras cambian de color justo por el borde de la caja,
+/// porque se dibujan otra vez recortadas dentro.
+priv fn voz(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    if subtitulo(mut l, e, est, c, t) { return }
+    if palabras_de(e.texto).len() == 0 { return }
+    let v = voz_de(e, t, true)
+    suena_grupos(mut l, v, "clic", 1)
+    if !l.oye && !v.habla(t) { return }
+    let (ps, toca, z) = (v.ps.clone(), v.toca.clone(), v.z)
+    let (suena, primera, ultima) = (v.s, v.g.de, v.g.a)
+    let van = (ultima - primera).to_f32()
+    let tam = if z.bajo { z.alto / (1.2 * van + 0.15) } else { std.num.min(380.0, (PISO - TECHO - 40.0) / (1.2 * van)) }
+    for i in primera..ultima { tam = std.num.min(tam, l.encaja(est.titular, ps[i], tam, UTIL - (if z.bajo { 64.0 } else { 40.0 }))) }
+    // Abajo la caja entera respeta el margen; en el centro se asoma su borde y la letra queda a plomo con lo demás.
+    let margen = if z.bajo { MARGEN + tam * 0.1 } else { MARGEN }
+    let alto = tam * 1.2
+    let (arriba, abajo) = (l.tinta(est.titular, ps[primera], tam).arriba, l.tinta(est.titular, ps[ultima - 1], tam).abajo)
+    let base = z.centro - (arriba + alto * (van - 1.0) + abajo) / 2.0 + arriba
+    // La caja no usa el resorte del estilo: cae en 0,14 s, porque mientras viaja la palabra no se lee.
+    let k = frena(tramo(t - v.sale(suena) + 0.03, 0.0, 0.14))
+    let previa = if suena > primera { suena - 1 } else { suena }
+    let (de, a) = (l.tinta(est.titular, ps[previa], tam), l.tinta(est.titular, ps[suena], tam))
+    let w = a.derecha + a.entra
+    let w_de = if suena > primera { de.derecha + de.entra } else { 0.0 }
+    let entra: Vec<f32> = []
+    for i in primera..suena + 1 { entra.push(margen + l.tinta(est.titular, ps[i], tam).entra) }
+    let cae = (previa - primera).to_f32() + (if suena > primera { k } else { 0.0 })
+    // Lo ya dicho va en tinta; la clave que pidió el plan se queda en acento. Sobre una toma, mientras la caja viaja la
+    // palabra que suena se dibuja también por fuera: así nunca se ve cortada.
+    // ponytail: solo con toma, para que los videos sin grabación salgan igual que antes.
+    let fuera = if e.toma.len() > 0 && k < 1.0 { suena + 1 } else { suena }
+    for i in primera..fuera { l.pon(est.titular, ps[i], entra[i - primera], base + alto * (i - primera).to_f32(), tam, if toca[i] { de_clave(c, tam) } else { c.tinta }) }
+    let aire = tam * 0.1
+    // La caja se ajusta a la tinta: sube con las tildes y baja con lo que cuelga.
+    let sube = mezcla(std.num.max(de.arriba, tam * 0.74), std.num.max(a.arriba, tam * 0.74), k) + aire
+    let baja = mezcla(std.num.max(de.abajo, tam * 0.03), std.num.max(a.abajo, tam * 0.03), k) + aire
+    let (bx, by, bw, bh) = (margen - aire, base + alto * cae - sube, mezcla(w_de, w, k) + aire * 2.0, sube + baja)
+    l.recorte(bx, by, bw, bh, est.radio)
+    l.caja(bx, by, bw, bh, 0.0, c.acento)
+    for i in primera..suena + 1 { l.pon(est.titular, ps[i], entra[i - primera], base + alto * (i - primera).to_f32(), tam, c.sobre) }
+    l.fin()
+    for i in primera..suena { l.anota(est.titular, ps[i], entra[i - primera], base + alto * (i - primera).to_f32(), tam, if toca[i] { de_clave(c, tam) } else { c.tinta }) }
+    if k > 0.9 { l.suelo = c.acento; l.anota(est.titular, ps[suena], entra[suena - primera], base + alto * (suena - primera).to_f32(), tam, c.sobre); l.suelo = c.suelo }
+}
+
+/// El tamaño con que una mitad llena su sitio, sin salirse de lo que se alcanza a leer.
+fn cabe_media(mut l: Lienzo, tipo: Tipo, rs: Vec<str>, de: f32, a: f32) -> f32 {
+    let (arriba, abajo) = (std.num.max(de, TECHO), std.num.min(a, PISO))
+    let grande: f32 = 640.0
+    for r in rs { grande = l.encaja(tipo, r, grande, UTIL) }
+    let (sube, baja) = bordes(mut l, tipo, rs, grande)
+    let alto = sube + baja + grande * JUNTOS * (std.num.max(rs.len(), 1) - 1).to_f32()
+    grande * std.num.min(1.0, std.num.max(abajo - arriba, 0.0) * LLENA / std.num.max(alto, 1.0))
+}
+/// Una mitad, con su palabra en el centro y sin pasar de `tope`.
+priv fn media(mut l: Lienzo, tipo: Tipo, rs: Vec<str>, de: f32, a: f32, tope: f32, suelo: kilat.gfx.Color, tinta: kilat.gfx.Color) {
+    if a - de < 4.0 { return }
+    l.suelo = suelo
+    l.recorte(0.0, de, ANCHO, a - de, 0.0)
+    l.caja(0.0, de, ANCHO, a - de, 0.0, suelo)
+    let (arriba, abajo) = (std.num.max(de, TECHO), std.num.min(a, PISO))
+    let tam = std.num.min(cabe_media(mut l, tipo, rs, de, a), tope)
+    let (sube, baja) = bordes(mut l, tipo, rs, tam)
+    let medio = (sube + baja + tam * JUNTOS * (std.num.max(rs.len(), 1) - 1).to_f32()) / 2.0
+    let mitad = std.num.max(std.num.min((de + a) / 2.0, abajo - medio), arriba + medio)
+    if tam > 24.0 {
+        for i in 0..rs.len() {
+            let q = l.tinta(tipo, rs[i], tam)
+            l.texto(tipo, rs[i], MARGEN + q.entra, mitad - medio + sube + tam * JUNTOS * i.to_f32(), tam, tinta)
+        }
+    }
+    l.fin()
+}
+/// Cuánto baja cada renglón de un cartel, y qué parte de su sitio puede llenar.
+priv const JUNTOS: f32 = 1.0
+priv const LLENA: f32 = 0.76
+/// Los renglones que dejan `texto` más grande en `alto` de pantalla. Si así quedan palabras sueltas, cede hasta un 30% de tamaño para dejar las menos posibles.
+fn grandes(mut l: Lienzo, tipo: Tipo, texto: str, alto: f32) -> Vec<str> {
+    let tam: f32 = 640.0
+    let mayor: f32 = 0.0
+    let guarda: Vec<str> = []
+    let menos: u64 = 0
+    while tam > std.num.max(40.0, mayor * 0.7) {
+        let rs = l.renglones(tipo, texto, tam, UTIL)
+        let (sube, baja) = bordes(mut l, tipo, rs, tam)
+        if !corta_cifra(rs) && ancho_de(mut l, tipo, rs, tam) <= UTIL && sube + baja + tam * JUNTOS * (std.num.max(rs.len(), 1) - 1).to_f32() <= alto * LLENA {
+            let n = quedan_solas(rs)
+            if n == 0 { return rs }
+            if mayor == 0.0 || n < menos { guarda = rs; menos = n }
+            if mayor == 0.0 { mayor = tam }
+        }
+        tam *= 0.9
+    }
+    if mayor > 0.0 { return guarda }
+    l.renglones(tipo, texto, tam, UTIL)
+}
+
+/// Una frase en cursiva; el resaltador pasa por lo que importa, que nunca se parte en dos renglones si cabe en uno.
+priv fn cita(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) {
+    let tipo = Tipo { fuente: SERIFA, grosor: 400.0, ancho: 100.0, junta: -0.02 }
+    let ps = palabras_de(e.texto)
+    if ps.len() == 0 { return }
+    let toca = marcadas(ps, e.resalta)
+    let junto = e.resalta.len() > 0 && l.mide(tipo, e.resalta, 150.0) < UTIL - 40.0
+    // Una ficha es lo que no se parte: una palabra, o todo lo resaltado.
+    let fichas: Vec<str> = []
+    let brilla: Vec<bool> = []
+    for i in 0..ps.len() {
+        if junto && i > 0 && toca[i] && toca[i - 1] {
+            let u = fichas.len() - 1
+            fichas[u] = "${fichas[u]}\u{a0}${ps[i]}"
+        } else { fichas.push("${ps[i]}"); brilla.push(toca[i]) }
+    }
+    let frase = ""
+    for f in fichas { frase = if frase.len() == 0 { "$f" } else { "$frase $f" } }
+    let tam: f32 = 250.0
+    let rs = l.renglones(tipo, frase, tam, UTIL)
+    let (arriba, abajo) = bordes(mut l, tipo, rs, tam)
+    while tam > 90.0 && (arriba + abajo + tam * 1.12 * (rs.len() - 1).to_f32() > PISO - TECHO - 60.0 || ancho_de(mut l, tipo, rs, tam) > UTIL - tam * 0.15) {
+        tam -= 8.0
+        rs = l.renglones(tipo, frase, tam, UTIL)
+        let (sube, baja) = bordes(mut l, tipo, rs, tam)
+        arriba = sube
+        abajo = baja
+    }
+    let paso = tam * 1.12
+    let y = CENTRO - (arriba + abajo + paso * (rs.len() - 1).to_f32()) / 2.0 + arriba
+    let espacio = l.mide(tipo, "a a", tam) - l.mide(tipo, "aa", tam)
+    // El resaltador suena cuando va a toda velocidad, a mitad de su pasada.
+    let pasadas: f32 = 0.0
+    for b in brilla { if b { l.suena(0.925 + pasadas * 0.22, "papel", 2, 1.0); pasadas += 1.0 } }
+    let i: u64 = 0
+    let van: f32 = 0.0
+    for r in rs {
+        let x = MARGEN + l.tinta(tipo, r, tam).entra
+        for p in palabras_de(r) {
+            let k = frena(tramo(t - i.to_f32() * 0.055, 0.0, 0.45))
+            let w = l.mide(tipo, p, tam)
+            let py = y + (1.0 - k) * 36.0
+            l.pon(tipo, p, x, py, tam, tenue(c.tinta, k))
+            let m = if brilla[i] { suave(tramo(t, 0.75 + van * 0.22, 1.1 + van * 0.22)) } else { 0.0 }
+            if brilla[i] { van += 1.0 }
+            if m > 0.0 {
+                let aire = tam * 0.13
+                l.recorte(x - aire, y - tam * 0.79, (w + aire * 2.3) * m, tam * 1.05, est.radio / 2.0)
+                l.caja(x - aire, y - tam * 0.79, w + aire * 2.3, tam * 1.05, 0.0, c.acento)
+                l.pon(tipo, p, x, py, tam, c.sobre)
+                l.fin()
+            }
+            if k >= 0.99 && (m == 0.0 || m > 0.99) {
+                if m > 0.99 { l.suelo = c.acento }
+                l.anota(tipo, p, x, py, tam, if m > 0.99 { c.sobre } else { c.tinta })
+                l.suelo = c.suelo
+            }
+            x += w + espacio
+            i += 1
+        }
+        y += paso
+    }
+}
+
+test "los números se escriben a la española" {
+    assert numero(258.0) == "258"
+    assert numero(2.5) == "2,5"
+    assert numero(12040.0) == "12.040"
+    assert numero(1002003.0) == "1.002.003"
+    assert numero(27001000.0) == "27.001.000"
+    assert numero(1234567890.0) == "1.234.567.890"
+    assert numero(-5.0) == "-5"
+    assert numero(1.25) == "1,25"
+    assert numero(3.05) == "3,05"
+    assert numero(99.96) == "99,96"
+    assert !exacto(3.14159)
+    assert !exacto(1000000000000000.0)
+}

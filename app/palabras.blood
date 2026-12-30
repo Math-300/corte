@@ -1,0 +1,127 @@
+/// Las palabras de una grabación con su hora: leer el archivo que las trae y dar a cada escena `voz` las que le tocan.
+namespace corte
+
+/// Una palabra dicha: de qué milisegundo a cuál de la grabación suena y qué tan segura está la transcripción.
+@derive(std.Json)
+pub struct Dicha { pub t: str, pub de: u64, pub a: u64, pub c: f64 = 1.0 }
+@derive(std.Json)
+struct Dichas { palabras: Vec<Dicha> }
+
+/// De cuándo a cuándo suena una palabra, en segundos desde que empieza su escena.
+@derive(Copy, std.Json)
+pub struct Hora { pub de: f32, pub a: f32 }
+
+/// Lee el archivo de palabras o dice qué tiene de malo.
+pub fn lee_dichas(bytes: [u8]) -> Result<Vec<Dicha>, str> {
+    let todo = try { std.json.decode_bytes<Dichas>(bytes)? } catch { e => { return .Err("no se entiende: ${e.format_in(bytes)}") } }
+    if todo.palabras.len() == 0 { return .Err("no trae ninguna palabra") }
+    for i in 0..todo.palabras.len() {
+        let d = todo.palabras[i]
+        if limpio(d.t).len() == 0 { return .Err("la palabra ${i + 1} viene vacía") }
+        if d.a < d.de { return .Err("tiempos desordenados: «${d.t}» termina antes de empezar (palabra ${i + 1})") }
+        if i > 0 && d.de < todo.palabras[i - 1].de { return .Err("tiempos desordenados: «${d.t}» empieza antes que la anterior (palabra ${i + 1})") }
+    }
+    .Ok(todo.palabras.clone())
+}
+/// Lo escrito en el archivo, listo para dibujar. Un «1 000» es una sola palabra: su espacio no la parte.
+priv fn Dicha.texto(d: Dicha) -> str { limpio(d.t).replace(" ", "\u{a0}") }
+priv fn milis(s: f32) -> u64 { std.f64.round(s.to_f64() * 1000.0).to_u64() }
+
+/// Da a cada escena `voz` las palabras que empiezan en su trozo de la grabación, de `desde` a `desde + dura`.
+/// La que ya trae texto se queda sin horas: las reglas la rechazan.
+pub fn Plan.reparte(mut p: Plan, move dichas: Vec<Dicha>) {
+    for i in 0..p.escenas.len() {
+        if p.escenas[i].pieza != "voz" || p.escenas[i].texto.len() > 0 { continue }
+        let (de, a) = (milis(p.escenas[i].desde), milis(p.escenas[i].desde + p.escenas[i].dura))
+        for d in dichas {
+            if d.de < de || d.de >= a { continue }
+            let t = d.texto()
+            p.escenas[i].texto = if p.escenas[i].texto.len() == 0 { t } else { "${p.escenas[i].texto} $t" }
+            p.escenas[i].horas.push(Hora { de: (d.de - de).to_f32() / 1000.0, a: (d.a - de).to_f32() / 1000.0 })
+        }
+    }
+    p.dichas = dichas
+}
+
+/// Lo que se oye decir en la escena `i`, se vea o no a quien habla.
+pub fn Plan.se_dice(p: Plan, i: u64) -> str {
+    if p.escenas[i].toma.len() == 0 { return "" }
+    let (de, a) = (milis(p.escenas[i].desde), milis(p.escenas[i].desde + p.escenas[i].dura))
+    let out = ""
+    for d in p.dichas { if d.de >= de && d.de < a { out = if out.len() == 0 { d.texto() } else { "$out ${d.texto()}" } } }
+    out
+}
+
+/// Un cuadro, más lo que se pierde al escribir los segundos con dos decimales.
+priv const UN_CUADRO: u64 = 39
+/// Las palabras que la escena `i` parte en dos: la que ya venía sonando al empezar y la que sigue al terminar.
+/// Menos de un cuadro no se nota, y si la escena de al lado sigue la grabación donde esta la deja, se oye entera.
+pub fn Plan.partidas(p: Plan, i: u64) -> Vec<str> {
+    let (de, a) = (milis(p.escenas[i].desde), milis(p.escenas[i].desde + p.escenas[i].dura))
+    let (antes, luego) = (i > 0 && p.seguida(i - 1), i + 1 < p.escenas.len() && p.seguida(i))
+    let out: Vec<str> = []
+    for d in p.dichas {
+        if !antes && d.de < de && d.a > de + UN_CUADRO { out.push(d.texto()) }
+        if !luego && d.de >= de && d.de < a && d.a > a + UN_CUADRO { out.push(d.texto()) }
+    }
+    out
+}
+
+/// ¿La escena que viene después de la `i` sigue la misma grabación sin saltarse nada?
+priv fn Plan.seguida(p: Plan, i: u64) -> bool {
+    let (fin, sigue) = (milis(p.escenas[i].desde + p.escenas[i].dura), milis(p.escenas[i + 1].desde))
+    p.escenas[i].toma.len() > 0 && p.escenas[i].toma == p.escenas[i + 1].toma && fin <= sigue + 17 && sigue <= fin + 17
+}
+
+priv fn de_juguete() -> Vec<Dicha> {
+    [Dicha { t: "Hola,", de: 1000, a: 1300 }, Dicha { t: "soy", de: 1300, a: 1500 }, Dicha { t: "la 1ª", de: 1900, a: 2400 }, Dicha { t: "voz.", de: 2400, a: 3000 }]
+}
+priv fn con_voz(desde: f32, dura: f32) -> Plan {
+    let p = Plan { estilo: "cobalto", palabras: "x.json", escenas: [Escena { pieza: "voz", dura, desde }] }
+    p.reparte(de_juguete())
+    p
+}
+priv fn queja(texto: str) -> str {
+    match lee_dichas(std.bytes.of_str(texto)) { .Ok(_) => "bien", .Err(e) => e.clone() }
+}
+
+test "un archivo de palabras bueno se lee entero" {
+    let .Ok(v) = lee_dichas(std.bytes.of_str("{\"palabras\": [{\"t\": \"Mira,\", \"de\": 1234, \"a\": 1400, \"c\": 0.98}, {\"t\": \"ya\", \"de\": 1400, \"a\": 1500}]}")) else { assert false; return }
+    assert v.len() == 2
+    assert v[0].t == "Mira," && v[0].de == 1234 && v[0].a == 1400 && v[0].c == 0.98
+}
+test "un archivo de palabras malo dice qué tiene" {
+    assert queja("{\"palabras\": [").contains("no se entiende")
+    assert queja("{\"frases\": []}").contains("no se entiende")
+    assert queja("{\"palabras\": [{\"t\": \"a\", \"de\": -5, \"a\": 10}]}").contains("no se entiende")
+    assert queja("{\"palabras\": []}").contains("ninguna palabra")
+    assert queja("{\"palabras\": [{\"t\": \" \", \"de\": 5, \"a\": 10}]}").contains("viene vacía")
+    assert queja("{\"palabras\": [{\"t\": \"uno\", \"de\": 50, \"a\": 60}, {\"t\": \"dos\", \"de\": 40, \"a\": 70}]}").contains("«dos» empieza antes que la anterior")
+    assert queja("{\"palabras\": [{\"t\": \"uno\", \"de\": 50, \"a\": 40}]}").contains("«uno» termina antes de empezar")
+}
+test "cada escena toma las palabras que empiezan en su trozo, con su hora desde que empieza la escena" {
+    let p = con_voz(1.3, 1.1)
+    assert p.escenas[0].texto == "soy la\u{a0}1ª"
+    assert p.escenas[0].horas.len() == 2
+    assert p.escenas[0].horas[0].de == 0.0
+    assert std.f32.abs(p.escenas[0].horas[1].de - 0.6) < 0.0001 && std.f32.abs(p.escenas[0].horas[1].a - 1.1) < 0.0001
+    // Fuera de la grabación no hay nada que decir.
+    assert con_voz(5.0, 2.0).escenas[0].horas.len() == 0
+}
+test "una pieza tapa la imagen y la voz sigue entera por debajo" {
+    let voz = Escena { pieza: "voz", toma: "a.mp4", dura: 1.1, desde: 1.0 }
+    let p = Plan { estilo: "cobalto", palabras: "x.json", escenas: [voz.clone(), Escena { pieza: "golpe", texto: "Hola", dura: 0.9, desde: 2.1, ..voz.clone() }] }
+    p.reparte(de_juguete())
+    assert p.escenas[0].se_ve() && !p.escenas[1].se_ve() && p.escenas[1].tapa()
+    // El texto de la pieza es suyo; lo que se dice va aparte.
+    assert p.escenas[1].texto == "Hola" && p.escenas[1].horas.len() == 0 && p.se_dice(1) == "voz."
+    // «la 1ª» cruza el corte, pero la grabación sigue: no se parte.
+    assert p.partidas(0).len() == 0 && p.partidas(1).len() == 0
+    p.escenas[1].desde = 2.2
+    assert p.partidas(0).len() == 1 && p.partidas(1).len() == 1
+}
+test "se nota la palabra que la escena parte en dos" {
+    assert con_voz(1.3, 1.1).partidas(0).len() == 0
+    let v = con_voz(1.1, 1.0).partidas(0)
+    assert v.len() == 2 && v[0] == "Hola," && v[1] == "la\u{a0}1ª"
+}

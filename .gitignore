@@ -1,0 +1,8 @@
+salida/
+.blood/
+.taller/
+__pycache__/
+# Grabaciones y transcripciones de personas: nunca.
+clips/
+# Datos del servidor donde se compila.
+tools/lejos.sh

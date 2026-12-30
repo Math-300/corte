@@ -1,0 +1,230 @@
+{
+ "estilo": "cobalto",
+ "sonido": "no",
+ "escenas": [
+  {
+   "pieza": "golpe",
+   "dura": 1.8,
+   "texto": "Tienes un segundo",
+   "resalta": "segundo"
+  },
+  {
+   "pieza": "apilado",
+   "dura": 2.6,
+   "lineas": [
+    "Lo primero",
+    "que se ve",
+    "manda"
+   ],
+   "resalta": "manda"
+  },
+  {
+   "pieza": "cifra",
+   "dura": 3.2,
+   "datos": [
+    {
+     "nombre": "cuadros, y cada uno se dibuja solo",
+     "valor": 1056
+    }
+   ]
+  },
+  {
+   "pieza": "barras",
+   "dura": 4.2,
+   "texto": "Segundos por escena",
+   "datos": [
+    {
+     "nombre": "Golpe",
+     "valor": 1.8
+    },
+    {
+     "nombre": "Voz",
+     "valor": 3.6
+    },
+    {
+     "nombre": "Cifra",
+     "valor": 3.2
+    },
+    {
+     "nombre": "Lista",
+     "valor": 5.6
+    }
+   ],
+   "resalta": "Lista"
+  },
+  {
+   "pieza": "lista",
+   "dura": 5.6,
+   "lineas": [
+    "Una idea por plano",
+    "Texto que se lee",
+    "Aire en los bordes",
+    "Corte en la palabra"
+   ]
+  },
+  {
+   "pieza": "versus",
+   "dura": 2.4,
+   "lineas": [
+    "Relleno",
+    "Ritmo"
+   ],
+   "resalta": "Ritmo"
+  },
+  {
+   "pieza": "chat",
+   "dura": 4.8,
+   "lineas": [
+    "¿Cuánto dura el corte?",
+    "Lo que dure la palabra",
+    "¿Y si sobra?",
+    "Se va"
+   ],
+   "resalta": "Se va"
+  },
+  {
+   "pieza": "cita",
+   "dura": 3.4,
+   "texto": "El mejor corte es el que nadie nota",
+   "resalta": "nadie nota"
+  },
+  {
+   "pieza": "cinta",
+   "dura": 1.4,
+   "texto": "Corte"
+  },
+  {
+   "pieza": "tacha",
+   "dura": 3,
+   "lineas": [
+    "Cortar a ojo",
+    "Cortar por palabra"
+   ]
+  },
+  {
+   "pieza": "buscador",
+   "dura": 6,
+   "texto": "cómo quitar los silencios",
+   "lineas": [
+    "sin cortar la respiración",
+    "sin perder una palabra",
+    "sin mover un solo clip"
+   ],
+   "resalta": "sin perder una palabra"
+  },
+  {
+   "pieza": "pasos",
+   "dura": 5.2,
+   "lineas": [
+    "Graba de corrido",
+    "Transcribe la voz",
+    "Corta los silencios",
+    "Pon los subtítulos"
+   ],
+   "resalta": "Corta los silencios",
+   "cuando": [
+    0.2,
+    0.8,
+    1.4,
+    2
+   ]
+  },
+  {
+   "pieza": "curva",
+   "dura": 5.6,
+   "texto": "Lo que dura el video en cada pasada",
+   "datos": [
+    {
+     "nombre": "Crudo",
+     "valor": 94,
+     "unidad": "s"
+    },
+    {
+     "nombre": "Pausas",
+     "valor": 68,
+     "unidad": "s"
+    },
+    {
+     "nombre": "Muletas",
+     "valor": 57,
+     "unidad": "s"
+    },
+    {
+     "nombre": "Final",
+     "valor": 34,
+     "unidad": "s"
+    }
+   ]
+  },
+  {
+   "pieza": "avisos",
+   "dura": 4.8,
+   "lineas": [
+    "Transcripción lista",
+    "Silencios fuera",
+    "Subtítulos puestos",
+    "Tu video está listo"
+   ],
+   "resalta": "Tu video está listo",
+   "cuando": [
+    0.2,
+    0.8,
+    1.4,
+    2
+   ]
+  },
+  {
+   "pieza": "tarjetas",
+   "dura": 5.8,
+   "lineas": [
+    "Un gancho claro",
+    "Un corte por idea",
+    "Texto grande",
+    "Termina sin avisar"
+   ],
+   "resalta": "Termina sin avisar"
+  },
+  {
+   "pieza": "voz",
+   "dura": 3,
+   "subtitulo": "caja",
+   "texto": "Así se ve caja en pantalla",
+   "resalta": "caja"
+  },
+  {
+   "pieza": "voz",
+   "dura": 3,
+   "subtitulo": "limpio",
+   "texto": "Así se ve limpio en pantalla",
+   "resalta": "limpio"
+  },
+  {
+   "pieza": "voz",
+   "dura": 3,
+   "subtitulo": "gigante",
+   "texto": "Así se ve gigante en pantalla",
+   "resalta": "gigante"
+  },
+  {
+   "pieza": "voz",
+   "dura": 3,
+   "subtitulo": "editorial",
+   "texto": "Así se ve editorial en pantalla",
+   "resalta": "editorial"
+  },
+  {
+   "pieza": "voz",
+   "dura": 3,
+   "subtitulo": "ovalo",
+   "texto": "Así se ve ovalo en pantalla",
+   "resalta": "ovalo"
+  },
+  {
+   "pieza": "voz",
+   "dura": 3,
+   "subtitulo": "tiras",
+   "texto": "Así se ve tiras en pantalla",
+   "resalta": "tiras"
+  }
+ ]
+}

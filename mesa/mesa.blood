@@ -1,0 +1,303 @@
+/// Un pedido entra, se atiende y sale una respuesta. Quien guarda la mesa en disco pone el candado; aquí solo se decide.
+///
+/// Todo cambio de un plan trae la versión sobre la que se hizo: si alguien más lo tocó mientras tanto, no se pisa.
+namespace mesa
+
+@derive(std.Json)
+pub struct Nota { pub quien: str = "", pub oficio: str = "", pub escena: u64 = 0, pub que: str, pub version: u64 = 0, pub cuando: u64 = 0 }
+
+/// `llave` es la sesión del agente: el nombre se lo pone la mesa.
+@derive(std.Json)
+pub struct Editor { pub nombre: str, pub llave: str, pub visto: u64 = 0 }
+
+@derive(std.Json)
+pub struct Aviso { pub falta: bool, pub escena: u64, pub que: str }
+
+/// Su puesto en `Mesa.videos` es su número en la fila, y no cambia: lo retirado deja el hueco.
+@derive(std.Json)
+pub struct Video {
+    pub id: u64
+    pub nombre: str
+    pub pide: str = ""
+    /// La grabación de la persona, si el video sale de una.
+    pub toma: str = ""
+    pub plan: corte.Plan
+    /// Cuántas veces se ha escrito el plan. 0: todavía no hay.
+    pub version: u64 = 0
+    pub avisos: Vec<Aviso> = []
+    /// Lo que se le está haciendo ahora.
+    pub va: str = ""
+    pub oficio: str = ""
+    pub escena: u64 = 0
+    pub diario: Vec<Nota> = []
+    /// Cuánto lleva la máquina, de 0 a 100.
+    pub hecho: u64 = 0
+    pub salida: str = ""
+    pub retirado: bool = false
+    /// Lo que pidió la persona y el editor todavía no ha leído.
+    pub atender: Vec<str> = []
+}
+
+@derive(std.Json)
+pub struct Mesa { pub rev: u64 = 0, pub fila: cola.Cola, pub editores: Vec<Editor> = [], pub videos: Vec<Video> = [], pub ahora: u64 = 0 }
+
+@derive(std.Json)
+pub struct Pedido {
+    pub orden: str
+    /// La sesión del agente. Vacía: lo pide la persona desde el panel.
+    pub quien: str = ""
+    pub id: u64 = cola.NADIE
+    pub nombre: str = ""
+    pub pide: str = ""
+    pub toma: str = ""
+    pub plan: Option<corte.Plan> = .None
+    pub version: u64 = 0
+    pub avisos: Vec<Aviso> = []
+    pub oficio: str = ""
+    pub escena: u64 = 0
+    pub que: str = ""
+    pub n: u64 = 0
+}
+
+@derive(std.Json)
+pub struct Respuesta { pub bien: bool, pub dice: str = "", pub estado: str = "", pub editor: str = "", pub choque: bool = false, pub video: Option<Video> = .None, pub mesa: Option<Mesa> = .None }
+
+pub const CUPO: u64 = 5
+/// Con esto firma lo que nadie hizo a mano. Lo de la persona va sin firma.
+pub const MESA: str = "Mesa"
+/// Lo que se guarda del diario de cada video. Los planes viejos quedan todos en disco.
+priv const DIARIO: u64 = 200
+
+pub fn oficios() -> Vec<str> { ["guion", "montaje", "subtitulos", "sonido", "color", "revision"] }
+fn nombres() -> Vec<str> { ["Nilo", "Vera", "Bruno", "Alma", "Iris", "Leo", "Luna", "Teo", "Abril", "Gael"] }
+
+pub fn Mesa.nueva() -> Mesa { Mesa { fila: cola.Cola.nueva(0, CUPO) } }
+
+fn no(dice: str) -> Respuesta { Respuesta { bien: false, dice: "$dice" } }
+fn si(dice: str) -> Respuesta { Respuesta { bien: true, dice: "$dice" } }
+
+pub fn Mesa.hay(m: Mesa, id: u64) -> bool { id < m.videos.len() && !m.videos[id].retirado }
+
+pub fn Mesa.estado(m: Mesa, id: u64) -> str {
+    let .Some(i) = m.fila.donde(id) else { return "retirado" }
+    match m.fila.fichas[i].estado {
+        .EnFila => "en fila"
+        .Editando => "editando"
+        .PorRevisar => "por revisar"
+        .Revisando => "revisando"
+        .Espera => "espera el visto bueno"
+        .PorHacer => "aprobado, espera la máquina"
+        .Haciendo => "haciéndose"
+        .Listo => "listo"
+        .Atascado => "atascado"
+    }
+}
+
+/// El número del agente. Si es nuevo ocupa el puesto de uno que ya se fue, o se abre otro.
+fn Mesa.editor(mut m: Mesa, llave: str, ahora: u64) -> u64 {
+    for i in 0..m.editores.len() { if m.editores[i].llave == llave { m.editores[i].visto = ahora; return i } }
+    for i in 0..m.editores.len() {
+        if ahora > m.editores[i].visto + cola.SILENCIO_MS && m.fila.de(i) is .None {
+            m.editores[i].llave = "$llave"
+            m.editores[i].visto = ahora
+            return i
+        }
+    }
+    let n = m.editores.len()
+    let todos = nombres()
+    m.editores.push(Editor { nombre: if n < todos.len() { "${todos[n]}" } else { "Editor ${n + 1}" }, llave: "$llave", visto: ahora })
+    m.fila.editores = m.editores.len()
+    n
+}
+/// Falso si hay otro agente activo que pueda revisar.
+fn Mesa.solo(m: Mesa, yo: u64, ahora: u64) -> bool {
+    for i in 0..m.editores.len() { if i != yo && ahora <= m.editores[i].visto + cola.SILENCIO_MS { return false } }
+    true
+}
+
+fn Video.apunta(mut x: Video, quien: str, oficio: str, escena: u64, que: str, ahora: u64) {
+    x.diario.push(Nota { quien: "$quien", oficio: "$oficio", escena, que: "$que", version: x.version, cuando: ahora })
+    if x.diario.len() > DIARIO { try { let _ = x.diario.remove(0)? } catch { _ => {} } }
+}
+/// Lo que la persona pidió y no se ha leído. Al leerlo deja de estar pendiente.
+fn Video.pendiente(mut x: Video) -> str {
+    if x.atender.len() == 0 { return "" }
+    let todo = std.text.join(x.atender, "; ")
+    x.atender = []
+    "la persona pidió: $todo. Hágalo antes de entregar"
+}
+fn Video.suelta(mut x: Video) { x.va = ""; x.escena = 0 }
+pub fn Video.faltas(x: Video) -> u64 {
+    let n: u64 = 0
+    for a in x.avisos { if a.falta { n += 1 } }
+    n
+}
+
+pub fn Mesa.atiende(mut m: Mesa, p: Pedido, ahora: u64) -> Respuesta {
+    for id in m.fila.caduca(ahora) {
+        m.rev += 1
+        m.videos[id].suelta()
+        m.videos[id].apunta(MESA, "", 0, "Quien lo tenía dejó de dar señal: vuelve a la fila con lo avanzado", ahora)
+    }
+    if p.orden == "ver" {
+        // `version` es la última que ya se vio: si no hay nada nuevo, no se manda todo otra vez.
+        if p.version == m.rev && m.rev > 0 { return si("") }
+        let copia = m.clone()
+        copia.ahora = ahora
+        return Respuesta { bien: true, mesa: .Some(move copia) }
+    }
+    let r = m.cumple(p, ahora)
+    if r.bien { m.rev += 1 }
+    r
+}
+
+fn Mesa.cumple(mut m: Mesa, p: Pedido, ahora: u64) -> Respuesta {
+    let o = "${p.orden}"
+    // Nombres y recados son para leer. Uno enorme haría pesada cada vuelta del panel.
+    if o != "hecho" && (p.nombre.len() > 300 || p.pide.len() > 4000 || p.que.len() > 4000) { return no("ese texto es demasiado largo") }
+    if o == "encarga" {
+        if std.text.trim(p.nombre) == "" { return no("falta el nombre del video") }
+        let id = m.fila.mete()
+        let x = Video { id, nombre: "${p.nombre}", pide: "${p.pide}", toma: "${p.toma}", plan: corte.Plan { estilo: "cobalto", escenas: [] } }
+        x.apunta(MESA, "", 0, "Entró a la fila", ahora)
+        m.videos.push(x.clone())
+        return Respuesta { bien: true, dice: "en la fila", estado: m.estado(id), video: .Some(x) }
+    }
+    if o == "cupo" { m.fila.cupo = std.num.max(1u64, std.num.min(p.n, 10u64)); return si("hasta ${m.fila.cupo} a la vez") }
+    if o == "pausa" { m.fila.pausa = p.n != 0; return si(if m.fila.pausa { "nadie toma videos nuevos" } else { "la fila sigue" }) }
+    if o == "toma" {
+        if p.quien == "" { return no("no se sabe quién pide trabajo") }
+        let yo = m.editor(p.quien, ahora)
+        m.fila.solo = m.solo(yo, ahora)
+        let .Some(id) = m.fila.toma(yo, ahora) else {
+            return no(if m.fila.pausa { "la fila está en pausa" } else if m.fila.ocupados() >= m.fila.cupo { "ya hay ${m.fila.cupo} videos en trabajo, el tope" } else { "no hay nada por hacer" })
+        }
+        m.videos[id].va = "Abriendo el encargo"
+        let x = m.videos[id].clone()
+        m.videos[id].atender = []
+        return Respuesta { bien: true, estado: m.estado(id), editor: "${m.editores[yo].nombre}", video: .Some(move x) }
+    }
+    if o == "hace" {
+        let .Some(id) = m.fila.hace(ahora) else { return no("nada por hacer") }
+        m.videos[id].hecho = 0
+        return Respuesta { bien: true, video: .Some(m.videos[id].clone()) }
+    }
+
+    if o == "mira" {
+        // Lo cuentan solas las herramientas. Lo que pidió la persona no se toca: viaja en «avisa», «escribe» o «toma», que el agente sí lee.
+        for i in 0..m.editores.len() {
+            if p.quien.len() > 0 && m.editores[i].llave == p.quien {
+                m.editores[i].visto = ahora
+                if m.fila.de(i) is .Some(suyo) {
+                    if p.id == cola.NADIE || p.id == suyo {
+                        let _ = m.fila.late(suyo, i, ahora)
+                        m.videos[suyo].va = "${p.que}"
+                        m.videos[suyo].escena = p.escena
+                        if p.oficio != "" { m.videos[suyo].oficio = "${p.oficio}" }
+                    }
+                }
+            }
+        }
+        return si("")
+    }
+
+    let id = p.id
+    if !m.hay(id) { return no("no existe el video $id") }
+    if o == "abre" {
+        // Mirar también es trabajar: leer el video o pedir sus fotos cuenta como señal de quien lo tiene.
+        for i in 0..m.editores.len() {
+            if p.quien.len() > 0 && m.editores[i].llave == p.quien { m.editores[i].visto = ahora; let _ = m.fila.late(id, i, ahora) }
+        }
+        return Respuesta { bien: true, estado: m.estado(id), video: .Some(m.videos[id].clone()) }
+    }
+    if o == "late" {
+        // La máquina avisa cuánto lleva. Falso: alguien tocó el video y ese MP4 ya no sirve.
+        if !m.fila.late_maquina(id, ahora) { return no("ya no hay que hacerlo") }
+        m.videos[id].hecho = p.n
+        return si("")
+    }
+    if o == "hecho" {
+        let bien = p.n != 0
+        if !m.fila.hecho(id, bien) { return no("ya no hay que hacerlo") }
+        if bien { m.videos[id].salida = "${p.que}"; m.videos[id].hecho = 100 }
+        m.videos[id].apunta(MESA, "", 0, if bien { "Salió el video" } else { "No salió el video: ${p.que}" }, ahora)
+        return si("")
+    }
+
+    // De aquí en adelante importa quién lo pide.
+    let persona = p.quien == ""
+    let yo = if persona { cola.NADIE } else { m.editor(p.quien, ahora) }
+    let nombre = if persona { "" } else { "${m.editores[yo].nombre}" }
+    if o == "avisa" {
+        if !m.fila.late(id, yo, ahora) { return no(perdido(id)) }
+        m.videos[id].va = "${p.que}"
+        m.videos[id].oficio = "${p.oficio}"
+        m.videos[id].escena = p.escena
+        return si(m.videos[id].pendiente())
+    }
+    if o == "escribe" {
+        let .Some(plan) = p.plan else { return no("falta el plan") }
+        if !persona && !m.fila.late(id, yo, ahora) { return no(perdido(id)) }
+        if p.version != m.videos[id].version { return Respuesta { bien: false, choque: true, dice: "el video cambió mientras tanto: va en la versión ${m.videos[id].version} y su cambio salió de la ${p.version}. Léalo de nuevo y repita el cambio", video: .Some(m.videos[id].clone()) } }
+        m.videos[id].plan = plan.clone()
+        m.videos[id].version += 1
+        m.videos[id].avisos = p.avisos.clone()
+        if !persona { m.videos[id].va = "" }
+        m.videos[id].oficio = "${p.oficio}"
+        m.videos[id].escena = p.escena
+        m.videos[id].apunta(nombre, p.oficio, p.escena, if p.que == "" { "Cambió el plan" } else { "${p.que}" }, ahora)
+        m.fila.reabre(id)
+        let pidio = if persona { "" } else { m.videos[id].pendiente() }
+        return Respuesta { bien: true, dice: if pidio == "" { "versión ${m.videos[id].version}" } else { pidio }, estado: m.estado(id), video: .Some(m.videos[id].clone()) }
+    }
+    if o == "entrega" {
+        let revisa = m.fila.es(id, .Revisando)
+        if m.videos[id].version == 0 { return no("todavía no hay nada editado") }
+        if m.videos[id].faltas() > 0 { return no("tiene ${m.videos[id].faltas()} faltas sin arreglar: ${m.primera_falta(id)}") }
+        if m.fila.de(yo) != .Some(id) { return no(perdido(id)) }
+        let pidio = m.videos[id].pendiente()
+        if pidio != "" { return no(pidio) }
+        if !m.fila.entrega(id, yo) { return no(perdido(id)) }
+        m.videos[id].suelta()
+        m.videos[id].apunta(nombre, if revisa { "revision" } else { "${p.oficio}" }, 0, if p.que != "" { "${p.que}" } else if revisa { "Lo revisó y quedó bien" } else { "Terminó la edición" }, ahora)
+        return Respuesta { bien: true, estado: m.estado(id) }
+    }
+    if o == "devuelve" {
+        if p.que == "" { return no("diga qué hay que corregir") }
+        if !m.fila.devuelve(id, yo) { return no(perdido(id)) }
+        m.videos[id].suelta()
+        m.videos[id].apunta(nombre, "revision", 0, "Lo devolvió: ${p.que}", ahora)
+        return Respuesta { bien: true, estado: m.estado(id) }
+    }
+    if o == "aprueba" {
+        if m.videos[id].faltas() > 0 { return no("tiene faltas sin arreglar: ${m.primera_falta(id)}") }
+        if !m.fila.aprueba(id) { return no("no está esperando el visto bueno: está ${m.estado(id)}") }
+        m.videos[id].apunta(nombre, "", 0, "Visto bueno", ahora)
+        return Respuesta { bien: true, dice: "aprobado", estado: m.estado(id) }
+    }
+    if o == "corrige" {
+        if p.que == "" { return no("diga qué hay que cambiar") }
+        // Lo que ya estaba terminado vuelve de primero a la fila; si alguien lo tiene, lo lee en su próximo paso.
+        m.fila.reabre(id)
+        let vuelve = m.fila.corrige(id)
+        m.videos[id].atender.push("${p.que}")
+        m.videos[id].apunta(nombre, "", 0, "Pidió: ${p.que}", ahora)
+        return Respuesta { bien: true, dice: if vuelve { "vuelve de primero a la fila" } else { "anotado: lo lee quien tenga el video" }, estado: m.estado(id) }
+    }
+    if o == "primero" { m.fila.primero(id); return si("va de primero") }
+    if o == "retira" {
+        // Retirar borra: el puesto queda vacío para no correr los números de los demás, sin nombre, texto ni rutas.
+        if !persona && p.que == "" { return no("retirar borra el video y todas sus versiones: diga en «que» quién lo pidió") }
+        let _ = m.fila.retira(id)
+        let hueco = Video { id, nombre: "", pide: "", toma: "", plan: corte.Plan { estilo: "cobalto", escenas: [] }, retirado: true }
+        m.videos[id] = move hueco
+        return si("retirado y borrado")
+    }
+    no("no existe la orden «$o»")
+}
+
+fn perdido(id: u64) -> str { "el video $id ya no está a su nombre: pasó mucho rato sin señal, o una persona lo movió. Lo que usted guardó sigue ahí. No escriba en él: pida trabajo con «toma», y si sigue libre se lo devuelve" }
+fn Mesa.primera_falta(m: Mesa, id: u64) -> str {
+    for a in m.videos[id].avisos { if a.falta { return "escena ${a.escena}, ${a.que}" } }
+    ""
+}

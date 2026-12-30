@@ -1,0 +1,7 @@
+origen: bikinmotion/bloodmotion 9f4aa9ac9182c6bb81d31ee2c8614a21dcde6bee v0.5.0
+lee_h264: rvben/h264.blood ccad15049a8482ed3f94e4ee52cb5485efef0dc7 — sin cambios, sin sus pruebas
+lee_hevc: HarjjotSinghh/bloodmpeg (hevcdec) 3921a51d828e435ba210f714602b449baa9624d8 — doce funciones toman el trozo de lista una sola vez, fuera del bucle: Blood 0.0.24+ rechaza la forma original; las cuentas no cambian. Nuestro y marcado con «(Corte)»: 9 bits, look, take_wide y el tope de imágenes a la vez en 10 bits
+lee_aac: sithtoast/korotkoff dcdbb98bc5d2db68403c4e4932329da2534c697b — sin cambios, sin sus pruebas
+lee_mp4: bozp-pzob/bloodstream (mp4_demux.blood) 125bd2a7a72954ad8a9eca43709114d95d180124 — un solo archivo; abre mp4_build_track_samples, lee la configuración del AAC, arma el índice sin el archivo entero (mp4_index_track_samples) y, en corte.blood (nuestro), lee giro, lista de ediciones, color y Dolby Vision
+gfx/hdr.blood: nuestro. De HLG y PQ a SDR
+sound/: solo lo que es Blood puro. aac.blood idéntico; de tables.blood las tablas AAC; de fx.blood, fold.blood y mp3.blood lo que el codificador usa (wave.blood). Nada de media.Pipe ni FFmpeg.

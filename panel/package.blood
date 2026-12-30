@@ -1,0 +1,23 @@
+/// La mesa de edición: pantalla del editor para el navegador, con el motor de `corte` adentro.
+Package {
+    name: "panel"
+    version: "0.0.1"
+    ffi: Ffi { symbols: [
+        "open_surface", "close_surface", "step_surface", "edit_surface"
+        "read_surface_quads", "read_surface_tris", "read_surface_icons", "read_surface_runs", "read_surface_glyphs", "read_surface_strokes"
+        "read_surface_images", "read_surface_clips", "read_surface_text", "read_surface_controls", "read_surface_names", "read_surface_surfaces"
+        "panel_letras", "panel_version", "panel_pinta", "panel_sonido", "panel_llega", "panel_sale", "panel_visto"
+        "panel_falta", "panel_fotos", "panel_voz", "panel_voz_en", "panel_voz_corte"
+    ] }
+    deps: [
+        Dep { name: "corte" }
+        Dep { name: "sonido" }
+        Dep { name: "cola" }
+        Dep { name: "mesa" }
+        Dep { name: "motion", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.web", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.doc", source: .Blood }
+        Dep { name: "abi", source: .Blood }
+    ]
+}

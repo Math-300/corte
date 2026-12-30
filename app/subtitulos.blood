@@ -1,0 +1,701 @@
+/// El cajón de subtítulos: cómo se ve lo que dice la pieza `voz`. Va aparte del estilo: cualquiera se combina con los cinco.
+/// Cada palabra suena a su hora (`paso_de`), las que se ven juntas forman un grupo (`agrupa`) y cada grupo tiene una clave (`clave_de`).
+/// Las ideas vienen de lib/captions de bloodmotion (MIT, © Aaryan6); no se copió nada de su código. `caja` vive en `piezas`.
+namespace corte
+
+pub fn subtitulos() -> Vec<str> { ["caja", "limpio", "gigante", "editorial", "ovalo", "tiras"] }
+
+/// Los centrados van al medio del cuadro y caben entre el margen y los botones por los dos lados.
+priv const CX: f32 = 540.0
+priv const CENTRADO: f32 = 720.0
+/// Lo que se adelanta lo que se ve a la voz: el ojo llega con ella.
+priv const ANTES: f32 = 0.03
+
+pub fn lugares() -> Vec<str> { ["centro", "abajo"] }
+/// Donde empieza lo de `abajo`: libra la barbilla de quien habla a cámara. Termina en `PISO`.
+pub const BARBILLA: f32 = 1200.0
+/// Alrededor de qué altura se arma un subtítulo y cuánto alto puede ocupar. En el centro cada forma trae su propio tope.
+@derive(Copy)
+pub struct Sitio { pub bajo: bool, pub centro: f32, pub alto: f32 }
+pub fn sitio(lugar: str) -> Sitio {
+    if lugar == "abajo" { Sitio { bajo: true, centro: (BARBILLA + PISO) / 2.0, alto: PISO - BARBILLA - 24.0 } } else { Sitio { bajo: false, centro: CENTRO, alto: 1000000.0 } }
+}
+
+/// ¿Se arma sobre el centro? Todos menos `caja`: el acercamiento lento de la escena se ancla ahí.
+pub fn centrado(sub: str) -> bool { sub != "" && sub != "caja" }
+
+/// Lo que dura cada palabra cuando no hay transcripción: tiempos parejos, y se dejan 0,4 s al final para la última.
+pub fn paso_de(dura: f32, n: u64) -> f32 { std.num.max(dura - 0.4, 0.1) / n.to_f32() }
+
+/// Las palabras que están a la vez en pantalla: de `de` hasta antes de `a`.
+@derive(Copy)
+pub struct Grupo { pub de: u64, pub a: u64 }
+
+priv fn largo(p: str) -> u64 {
+    let n: u64 = 0
+    for _ in pelada(p).chars() { n += 1 }
+    n
+}
+/// Palabras que no dicen nada solas: un grupo (o una escena) no debe terminar en ellas ni son clave.
+fn ligera(p: str) -> bool {
+    let q = std.text.lower(pelada(p))
+    for x in ["a", "al", "de", "del", "el", "la", "los", "las", "un", "una", "y", "o", "que", "en", "con", "por", "para", "sin", "su", "tu", "mi", "lo", "le", "se", "te", "me", "no", "ni", "más", "muy", "si", "como"] { if q == x { return true } }
+    false
+}
+/// De las ligeras, las que no se separan de la palabra que sigue: «la olvides», «el riego», «se muere».
+fn pegada(p: str) -> bool {
+    let q = std.text.lower(pelada(p))
+    for x in ["el", "la", "los", "las", "un", "una", "lo", "le", "se", "te", "me", "su", "tu", "mi", "al", "del"] { if q == x { return true } }
+    false
+}
+/// Cuántas palabras cortas quedan solas entre renglones que sí llevan varias. Uno por palabra («Quién / paga / tarde») es un cartel y va bien.
+fn quedan_solas(rs: Vec<str>) -> u64 {
+    let cortas: u64 = 0
+    let varias = false
+    for r in rs {
+        if palabras_de(r).len() > 1 { varias = true } else if largo(r) <= 6 { cortas += 1 }
+    }
+    if rs.len() > 2 && varias { cortas } else { 0 }
+}
+/// Las que tampoco merecen el acento aunque puedan cerrar una frase: verbos de enlace, pronombres y muletas.
+priv fn hueca(p: str) -> bool {
+    if ligera(p) { return true }
+    let q = std.text.lower(pelada(p))
+    for x in ["es", "son", "era", "fue", "ser", "está", "están", "estar", "hay", "ha", "han", "he", "va", "van", "voy", "yo", "tú", "él", "ella", "ellos", "usted", "nos", "les", "mis", "tus", "sus", "eso", "esto", "ese", "esa", "este", "esta", "esos", "esas", "estos", "estas", "pero", "porque", "pues", "cuando", "donde", "qué", "cómo", "ya", "así", "también", "entonces", "bueno", "entre", "sobre", "hasta", "desde", "unos", "unas", "tan", "e", "u"] { if q == x { return true } }
+    false
+}
+/// «es», «ya», «un»: tan corta y vacía que sola en un renglón parece un error.
+fn huerfana(p: str) -> bool { hueca(p) && largo(p) <= 3 }
+/// Aquí termina una idea: lo que sigue va mejor en otro renglón.
+fn cierra_idea(p: str) -> bool { cierra_frase(p) || p.ends_with(":") || p.ends_with(";") }
+priv fn cierra_frase(p: str) -> bool { p.ends_with(".") || p.ends_with("?") || p.ends_with("!") || p.ends_with("…") }
+priv fn pausa(p: str) -> bool { cierra_frase(p) || p.ends_with(",") || p.ends_with(";") || p.ends_with(":") }
+
+/// Un silencio así entre dos palabras las separa siempre.
+priv const SILENCIO: f32 = 0.25
+/// Lo que se queda un grupo después de su última palabra si nadie sigue hablando.
+priv const COLA: f32 = 0.6
+/// Sobre una toma, una primera palabra que suena así de pronto entra con el corte: el aire de delante y un cuadro.
+priv const CON_EL_CORTE: f32 = 0.155
+/// Una palabra que cede su sitio antes de esto no se alcanza a leer.
+priv const FUGAZ: f32 = 0.22
+priv fn calla(horas: Vec<Hora>, k: u64) -> bool { k > 0 && k < horas.len() && horas[k].de - horas[k - 1].a > SILENCIO - 0.0005 }
+/// ¿Suena la siguiente (o termina la escena, en `fin`) casi enseguida de `k`?
+pub fn es_fugaz(horas: Vec<Hora>, k: u64, fin: f32) -> bool { k < horas.len() && (if k + 1 < horas.len() { horas[k + 1].de } else { fin }) - horas[k].de < FUGAZ - 0.0005 }
+
+/// Lo que cuesta que `ps[i..j]` vayan juntas. Se quiere llenar el grupo, cortar en las pausas y no dejar una palabra sola.
+priv fn cuesta(ps: Vec<str>, toca: Vec<bool>, i: u64, j: u64, palabras: u64) -> f32 {
+    let n = j - i
+    let hueco = (palabras - n).to_f32() / palabras.to_f32()
+    let q = 1.0 + hueco * hueco
+    if n == 1 && ps.len() > 1 && largo(ps[i]) < 9 { q += 1.5 }
+    for k in i..j - 1 { if cierra_frase(ps[k]) { q += 0.9 } else if pausa(ps[k]) { q += 0.25 } }
+    if j < ps.len() {
+        if pausa(ps[j - 1]) { q -= 0.5 } else if ligera(ps[j - 1]) { q += 1.0 }
+        // Lo resaltado no se parte.
+        if toca[j - 1] && toca[j] { q += 2.0 }
+    }
+    q
+}
+/// Junta las palabras en grupos de hasta `palabras` palabras y `letras` letras: el reparto de menor costo, de atrás hacia delante.
+/// Con `horas`, además corta en los silencios de la voz y procura no terminar en una palabra que se iría antes de leerse.
+pub fn agrupa(ps: Vec<str>, toca: Vec<bool>, horas: Vec<Hora>, palabras: u64, letras: u64) -> Vec<Grupo> {
+    let n = ps.len()
+    let costo: Vec<f32> = []
+    let sigue: Vec<u64> = []
+    for _ in 0..n + 1 { costo.push(0.0); sigue.push(n) }
+    let i = n
+    while i > 0 {
+        i -= 1
+        let mejor: f32 = 1000000000.0
+        let van: u64 = 0
+        for j in i + 1..std.num.min(i + palabras, n) + 1 {
+            van += largo(ps[j - 1]) + 1
+            // Una palabra sola siempre cabe: se achica al dibujarla. Quien duda después de «el» no lo deja solo: espera a lo que sigue.
+            if j > i + 1 && (van > letras + 1 || calla(horas, j - 1) && !pegada(ps[j - 2])) { break }
+            let q = cuesta(ps, toca, i, j, palabras) + costo[j] + (if j < n && es_fugaz(horas, j - 1, 0.0) { 2.0 } else { 0.0 })
+            // A igual costo, el primer grupo va más lleno.
+            if q <= mejor { mejor = q; sigue[i] = j }
+        }
+        costo[i] = mejor
+    }
+    let out: Vec<Grupo> = []
+    let at: u64 = 0
+    while at < n { out.push(Grupo { de: at, a: sigue[at] }); at = sigue[at] }
+    out
+}
+/// Los grupos de `caja` sin transcripción: parejos y de hasta tres, para que nunca quede una palabra sola al final.
+priv fn trios(n: u64) -> Vec<Grupo> {
+    let out: Vec<Grupo> = []
+    let k = (n + 2) / 3
+    for i in 0..k { out.push(Grupo { de: (i * n + k - 1) / k, a: ((i + 1) * n + k - 1) / k }) }
+    out
+}
+/// La clave de un grupo: lo resaltado que le toque o, si no hay, la palabra más larga que diga algo; a igualdad, la última.
+// ponytail: el largo por importancia. Con la voz real se podría usar el acento de la frase; mientras, está `resalta`.
+pub fn clave_de(ps: Vec<str>, toca: Vec<bool>, g: Grupo) -> Grupo {
+    for i in g.de..g.a {
+        if !toca[i] { continue }
+        let j = i + 1
+        while j < g.a && toca[j] { j += 1 }
+        return Grupo { de: i, a: j }
+    }
+    let mejor = g.de
+    let puntos: u64 = 0
+    for i in g.de..g.a {
+        let q = largo(ps[i]) + (if hueca(ps[i]) { 0u64 } else { 1000u64 })
+        if q >= puntos { puntos = q; mejor = i }
+    }
+    Grupo { de: mejor, a: mejor + 1 }
+}
+
+/// Lo que comparten las seis formas: las palabras, lo que pidió resaltar el plan, cuándo suena cada una, cuál suena ya (`s`),
+/// los grupos, el que está en pantalla (`g`) y dónde va. `empezo` es falso mientras no ha sonado la primera.
+pub struct Voz { pub ps: Vec<str>, pub toca: Vec<bool>, pub pedida: bool, paso: f32, horas: Vec<Hora>, pub s: u64, empezo: bool, pub gs: Vec<Grupo>, pub g: Grupo, pub z: Sitio, toma: bool }
+/// Cuándo suena la palabra `i` en el reloj de la pieza, que va `ADELANTO` por delante del de la escena.
+pub fn Voz.sale(v: Voz, i: u64) -> f32 { if v.horas.len() > 0 { v.horas[i].de + ADELANTO } else { v.paso * i.to_f32() } }
+/// Cuándo empieza el trazo de la clave `k`: con tiempos parejos entra entera con él; con los reales espera a su última palabra.
+priv fn Voz.trazo(v: Voz, k: Grupo) -> f32 { v.sale(if v.horas.len() > 0 { k.a - 1 } else { k.de }) }
+/// ¿Hay algo que mostrar? Con la voz de verdad, nada antes de la primera palabra, y un grupo se va si después nadie habla.
+pub fn Voz.habla(v: Voz, t: f32) -> bool { v.horas.len() == 0 || (v.empezo && t < v.horas[v.g.a - 1].a + ADELANTO + COLA) }
+/// Lo que dice la escena en el segundo `t` de la pieza. Pide al menos una palabra. `caja` agrupa a su manera y no se adelanta a la voz.
+pub fn voz_de(e: Escena, t: f32, caja: bool) -> Voz {
+    let ps = palabras_de(e.texto)
+    let toca = marcadas(ps, e.resalta)
+    let ahora = if caja { t } else { t + ANTES }
+    let paso = paso_de(e.dura, ps.len())
+    let horas = e.horas.clone()
+    // El primer cuadro nunca está vacío: tras un corte, el subtítulo no parpadea.
+    if e.toma.len() > 0 && horas.len() > 0 && horas[0].de <= CON_EL_CORTE { horas[0].de = 0.0 }
+    let (s, empezo) = (std.num.min((ahora / paso).to_u64(), ps.len() - 1), true)
+    if horas.len() > 0 {
+        s = 0
+        empezo = ahora >= horas[0].de + ADELANTO
+        for i in 0..horas.len() { if ahora >= horas[i].de + ADELANTO { s = i } }
+    }
+    let gs = if !caja { agrupa(ps, toca, horas, 4, 22) } else if horas.len() > 0 { agrupa(ps, toca, horas, 3, 99) } else { trios(ps.len()) }
+    let g = de_ahora(gs, s)
+    Voz { pedida: e.resalta.len() > 0, paso, horas: move horas, s, empezo, g, z: sitio(e.lugar), toma: e.toma.len() > 0, gs: move gs, toca: move toca, ps: move ps }
+}
+/// Si lo compuesto mide más que el sitio, lo achica entero alrededor de su medio.
+priv fn ajusta(mut l: Lienzo, z: Sitio, alto: f32) {
+    if alto <= z.alto { return }
+    let f = z.alto / alto
+    l.mat = l.mat.mul(kilat.geom.Mat.shift(CX, z.centro)).mul(kilat.geom.Mat.scale(f, f)).mul(kilat.geom.Mat.shift(0.0 - CX, 0.0 - z.centro))
+}
+priv fn de_ahora(gs: Vec<Grupo>, s: u64) -> Grupo {
+    for g in gs { if s >= g.de && s < g.a { return Grupo { de: g.de, a: g.a } } }
+    Grupo { de: 0, a: 0 }
+}
+/// Un golpe cada vez que cambia lo que hay en pantalla. Por palabra estorbaría a la voz, y con una grabación estorba hasta por grupo.
+pub fn suena_grupos(mut l: Lienzo, v: Voz, cual: str, peso: u64) {
+    if v.toma { return }
+    for g in v.gs { l.suena(v.sale(g.de), cual, peso, 1.0) }
+}
+/// Entrada de 0,1 s que ya va empezada cuando la palabra aparece: nunca hay un cuadro vacío y la voz no espera.
+priv fn llegada(t: f32, sale: f32) -> f32 { frena(tramo(t - sale + ANTES + 0.03, 0.0, 0.1)) }
+
+/// El acento solo donde se lee: en letra pequeña algunos suelos piden la tinta.
+pub fn de_clave(c: Tonos, tam: f32) -> kilat.gfx.Color { if tam >= 80.0 || contraste(c.acento, c.suelo) >= 4.5 { c.acento } else { c.tinta } }
+/// La tinta de lo que espera: apagada solo hasta donde todavía se lee.
+priv fn apagado(c: Tonos, tam: f32) -> kilat.gfx.Color {
+    let a: f32 = 0.5
+    while a < 1.0 && contraste(mezcla_color(c.suelo, c.tinta, a), c.suelo) < (if tam >= 80.0 { 3.2 } else { 4.6 }) { a = std.num.min(a + 0.04, 1.0) }
+    mezcla_color(c.suelo, c.tinta, a)
+}
+/// En grotesca las mayúsculas pegan; la cursiva se queda como la escribieron.
+priv fn como(tipo: Tipo, p: str) -> str { if tipo.fuente == GROTESCA { std.text.upper(p) } else { "$p" } }
+priv fn vistas_de(tipo: Tipo, ps: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in ps { out.push(como(tipo, p)) }
+    out
+}
+
+/// Pone una palabra. Si ya está quieta la anota con lo que dice, aunque se vea en mayúsculas.
+priv fn palabra(mut l: Lienzo, tipo: Tipo, visto: str, dicho: str, x: f32, y: f32, tam: f32, c: kilat.gfx.Color, quieta: bool) {
+    l.pon(tipo, visto, x, y, tam, c)
+    if quieta && l.repasa {
+        let p = l.linea(tipo, visto, tam)
+        l.marca(dicho, p.cajas, x, y, tam, c)
+    }
+}
+priv fn une(ws: Vec<str>, r: Grupo) -> str {
+    let s = ""
+    for i in r.de..r.a { s = if s.len() == 0 { "${ws[i]}" } else { "$s ${ws[i]}" } }
+    s
+}
+/// El hueco entre palabras. La cursiva trae uno tan estrecho que sus colas se montan en la palabra de al lado.
+priv fn espacio(mut l: Lienzo, tipo: Tipo, tam: f32) -> f32 {
+    let suyo = l.mide(tipo, "a a", tam) - l.mide(tipo, "aa", tam)
+    if tipo.fuente == SERIFA { std.num.max(suyo, tam * 0.25) } else { suyo }
+}
+/// Lo que ocupa la tinta de un renglón, con lo que se asoma.
+priv fn ancho_tinta(mut l: Lienzo, tipo: Tipo, texto: str, tam: f32) -> f32 {
+    let q = l.tinta(tipo, texto, tam)
+    q.derecha + q.entra
+}
+priv fn ancho_fila(mut l: Lienzo, tipo: Tipo, ws: Vec<str>, r: Grupo, tam: f32, aire: f32) -> f32 {
+    let w: f32 = 0.0
+    for i in r.de..r.a { w += l.mide(tipo, ws[i], tam) + (if i > r.de { aire } else { 0.0 }) }
+    w
+}
+/// Dónde empieza cada palabra de un renglón puesto desde `x`.
+priv fn puestos(mut l: Lienzo, tipo: Tipo, ws: Vec<str>, r: Grupo, x: f32, tam: f32, aire: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let at = x
+    for i in r.de..r.a { out.push(at); at += l.mide(tipo, ws[i], tam) + aire }
+    out
+}
+/// El interlineado: `junto` salvo que la cola de un renglón toque las tildes del siguiente.
+priv fn interlinea(mut l: Lienzo, tipo: Tipo, ws: Vec<str>, filas: Vec<Grupo>, tam: f32, junto: f32) -> f32 {
+    let paso = junto
+    for i in 1..filas.len() {
+        let pide = l.tinta(tipo, une(ws, filas[i - 1]), tam).abajo + l.tinta(tipo, une(ws, filas[i]), tam).arriba + tam * 0.06
+        paso = std.num.max(paso, pide)
+    }
+    paso
+}
+/// `ws[r]` en renglones que caben en `max`, achicando hasta que sean `filas` como mucho. Pedirlo otra vez con el tamaño
+/// que devuelve da lo mismo: de eso depende `parejo`.
+priv fn caben(mut l: Lienzo, tipo: Tipo, ws: Vec<str>, r: Grupo, tam: f32, max: f32, filas: u64) -> (f32, Vec<Grupo>) {
+    let out: Vec<Grupo> = []
+    if r.a <= r.de { return (tam, move out) }
+    let junto = une(ws, r)
+    let q = tam
+    while true {
+        out.clear()
+        let i = r.de
+        let (sobra, suelta) = (false, false)
+        for fila in l.renglones(tipo, junto, q, max) {
+            let n = palabras_de(fila).len()
+            out.push(Grupo { de: i, a: i + n })
+            i += n
+            // `renglones` mide con el espacio de la fuente: se suma lo que `espacio` pone de más.
+            let extra = (espacio(mut l, tipo, q) - l.mide(tipo, "a a", q) + l.mide(tipo, "aa", q)) * (n - 1).to_f32()
+            if ancho_tinta(mut l, tipo, fila, q) + extra > max { sobra = true }
+            // Un «la» o un «el» solo en su renglón: se achica (no por debajo de 100 px) para que se junte con otra.
+            if n == 1 && r.a - r.de > 1 && (ligera(fila) || huerfana(fila)) { suelta = true }
+        }
+        // Por debajo de 40 px las reglas lo rechazan: ahí se deja de buscar.
+        if (!sobra && out.len() <= filas && (!suelta || q < 100.0)) || q < 30.0 { break }
+        q *= 0.95
+    }
+    (q, move out)
+}
+
+/// El mayor tamaño que sirve a todos los grupos de la escena: así la letra no salta al cambiar de grupo.
+priv fn parejo(mut l: Lienzo, tipo: Tipo, ws: Vec<str>, gs: Vec<Grupo>, tam: f32, max: f32, filas: u64) -> f32 {
+    let q = tam
+    for g in gs {
+        let (cabe, _) = caben(mut l, tipo, ws, Grupo { de: g.de, a: g.a }, q, max, filas)
+        q = std.num.min(q, cabe)
+    }
+    q
+}
+
+/// Dibuja el subtítulo que pide la escena. Devuelve falso si es `caja` (o ninguno), que es la `voz` de siempre.
+// ponytail: en cada cuadro se vuelve a repartir y medir todo; son pocas palabras. Si pesa, guardarlo por escena.
+pub fn subtitulo(mut l: Lienzo, e: Escena, est: Estilo, c: Tonos, t: f32) -> bool {
+    if e.subtitulo == "" || e.subtitulo == "caja" || !tiene(subtitulos(), e.subtitulo) { return false }
+    if palabras_de(e.texto).len() == 0 { return true }
+    let v = voz_de(e, t, false)
+    // Los sonidos se declaran todos de una vez: ahí no importa qué se ve.
+    if !l.oye && !v.habla(t) { return true }
+    if e.subtitulo == "limpio" { sub_limpio(mut l, v, est, c, t) }
+    else if e.subtitulo == "gigante" { sub_gigante(mut l, v, est, c, t) }
+    else if e.subtitulo == "editorial" { sub_editorial(mut l, v, c, t) }
+    else if e.subtitulo == "ovalo" { sub_ovalo(mut l, v, est, c, t) }
+    else if e.subtitulo == "tiras" { sub_tiras(mut l, v, est, c, t) }
+    true
+}
+
+/// Una o dos líneas centradas de tamaño medio; la palabra que suena toma el acento.
+priv fn sub_limpio(mut l: Lienzo, v: Voz, est: Estilo, c: Tonos, t: f32) {
+    let tipo = Tipo { fuente: est.titular.fuente, grosor: 700.0, ancho: std.num.max(est.titular.ancho, 90.0), junta: -0.012 }
+    suena_grupos(mut l, v, "clic", 1)
+    let g = v.g
+    let parejo_ya = parejo(mut l, tipo, v.ps, v.gs, if v.z.bajo { 130.0 } else { 190.0 }, CENTRADO, 2)
+    let (tam, filas) = caben(mut l, tipo, v.ps, g, parejo_ya, CENTRADO, 2)
+    let k = llegada(t, v.sale(g.de))
+    let paso = interlinea(mut l, tipo, v.ps, filas, tam, tam * 1.18)
+    let arriba = l.tinta(tipo, une(v.ps, filas[0]), tam).arriba
+    let abajo = l.tinta(tipo, une(v.ps, filas[filas.len() - 1]), tam).abajo
+    let alto = arriba + paso * (filas.len() - 1).to_f32() + abajo
+    // Sobre una toma, abajo, baja hasta donde deja el piso: la barbilla de quien habla asoma en esa zona.
+    let centro = if v.z.bajo && v.toma { std.num.max(v.z.centro, std.num.min(v.z.centro + 32.0, PISO - 8.0 - alto / 2.0)) } else { v.z.centro }
+    let y = centro - alto / 2.0 + arriba + (1.0 - k) * 28.0
+    let aire = espacio(mut l, tipo, tam)
+    // Sobre una toma el fondo de verdad es el velo: en letra pequeña (una palabra muy larga) el acento no llega a leerse
+    // ahí, así que la palabra que suena va en tinta y subrayada.
+    let flojo = l.velo > 0.0 && tam < 80.0 && contraste(c.acento, gris(1.0 - l.velo)) < 4.5
+    // Donde el acento casi no se separa de la tinta, lo demás se apaga para que la palabra que suena se note.
+    let resto = if !flojo && contraste(c.acento, c.tinta) < 1.4 { apagado(c, tam) } else { c.tinta }
+    // Mientras suena un «es» o un «con», el acento se queda en la última palabra que dijo algo.
+    let prende = v.s
+    while prende > g.de && hueca(v.ps[prende]) { prende -= 1 }
+    let dice = !hueca(v.ps[prende])
+    for r in filas {
+        let xs = puestos(mut l, tipo, v.ps, r, CX - ancho_fila(mut l, tipo, v.ps, r, tam, aire) / 2.0, tam, aire)
+        for i in r.de..r.a {
+            let luz = (dice && i == prende) || (v.toca[i] && i <= v.s)
+            palabra(mut l, tipo, v.ps[i], v.ps[i], xs[i - r.de], y, tam, if !luz { resto } else if flojo { c.tinta } else { de_clave(c, tam) }, k >= 1.0)
+            if luz && flojo { l.caja(xs[i - r.de], y + tam * 0.22, l.mide(tipo, v.ps[i], tam), std.num.max(tam * 0.1, 6.0), 3.0, c.acento) }
+        }
+        y += paso
+    }
+}
+
+/// El contexto en letra pequeña y la clave enorme, que cae de golpe cuando suena.
+priv fn sub_gigante(mut l: Lienzo, v: Voz, est: Estilo, c: Tonos, t: f32) {
+    let grotesca = est.titular.fuente == GROTESCA
+    let grande = if grotesca { Tipo { fuente: GROTESCA, grosor: 800.0, ancho: 75.0, junta: -0.004 } } else { est.titular }
+    // Estirada a lo alto: gana presencia sin pasarse de ancho.
+    let estira: f32 = if grotesca { 1.32 } else { 1.0 }
+    let chica = Tipo { fuente: GROTESCA, grosor: 750.0, ancho: 94.0, junta: -0.006 }
+    for x in v.gs { l.suena(v.sale(clave_de(v.ps, v.toca, x).de), "pop", 2, 1.0) }
+    let g = v.g
+    let k = clave_de(v.ps, v.toca, g)
+    let claves = vistas_de(grande, v.ps)
+    // Cada palabra de la clave en su renglón, todas del mismo tamaño.
+    let tam: f32 = 600.0
+    for i in k.de..k.a { tam = std.num.min(tam, l.encaja(grande, claves[i], tam, CENTRADO)) }
+    let n = (k.a - k.de).to_f32()
+    tam = std.num.min(tam, 760.0 / (n * 0.98 * estira))
+    let (menuda, hasta) = if v.z.bajo { (88.0f32, 1u64) } else { (156.0f32, 2u64) }
+    let (ta, antes) = caben(mut l, chica, v.ps, Grupo { de: g.de, a: k.de }, menuda, CENTRADO, hasta)
+    let (td, despues) = caben(mut l, chica, v.ps, Grupo { de: k.a, a: g.a }, menuda, CENTRADO, hasta)
+    let chico = std.num.min(ta, td)
+    let alto = (antes.len() + despues.len()).to_f32() * chico * 1.2
+    let (sobre_clave, bajo_clave) = (if antes.len() > 0 { chico * 0.2 } else { 0.0 }, if despues.len() > 0 { chico * 0.22 } else { 0.0 })
+    if v.z.bajo {
+        // La clave se queda con todo el alto que le deja el contexto.
+        let pide: f32 = 0.0
+        for i in k.de..k.a { let q = l.tinta(grande, claves[i], tam); pide += (q.arriba + q.abajo + tam * 0.07) * estira }
+        tam *= std.num.min(1.0, (v.z.alto - alto - sobre_clave - bajo_clave) / std.num.max(pide, 1.0))
+    }
+    let arribas: Vec<f32> = []
+    let abajos: Vec<f32> = []
+    for i in k.de..k.a {
+        let q = l.tinta(grande, claves[i], tam)
+        arribas.push(q.arriba * estira)
+        abajos.push(q.abajo * estira)
+        alto += (q.arriba + q.abajo + tam * 0.07) * estira
+    }
+    let y = v.z.centro - (alto + sobre_clave + bajo_clave) / 2.0
+    let empuje = sin_clave(v, k, antes.len(), y, antes.len().to_f32() * chico * 1.2, t)
+    for r in antes { y = fila_centrada(mut l, chica, v, r, y + empuje, chico, c.tinta, t) - empuje }
+    y += sobre_clave
+    for i in k.de..k.a {
+        let base = y + arribas[i - k.de]
+        y = base + abajos[i - k.de] + tam * 0.07 * estira
+        if t + ANTES < v.sale(i) { continue }
+        // Cae desde un poco más grande.
+        let va = llegada(t, v.sale(i))
+        let escala = mezcla(1.16, 1.0, va)
+        let previa = l.mat
+        let cy = base - arribas[i - k.de] / 2.0
+        l.mat = previa.mul(kilat.geom.Mat.shift(CX, cy)).mul(kilat.geom.Mat.scale(escala, escala * estira)).mul(kilat.geom.Mat.shift(0.0 - CX, 0.0 - cy))
+        let q = l.tinta(grande, claves[i], tam)
+        // Con la matriz estirada desde `cy`, la línea base se pone donde caiga en `base` ya estirada.
+        palabra(mut l, grande, claves[i], v.ps[i], CX - (q.derecha + q.entra) / 2.0 + q.entra, cy + (base - cy) / estira, tam, de_clave(c, tam), va >= 1.0)
+        l.mat = previa
+    }
+    y += bajo_clave
+    for r in despues { y = fila_centrada(mut l, chica, v, r, y, chico, c.tinta, t) }
+}
+
+/// Cuánto bajar lo de antes para que quede centrado mientras la clave no ha sonado. Se deshace justo antes de que caiga:
+/// si subiera a la vez, la clave lo taparía.
+priv fn sin_clave(v: Voz, k: Grupo, filas: u64, y: f32, alto: f32, t: f32) -> f32 {
+    if filas == 0 { return 0.0 }
+    (v.z.centro - alto / 2.0 - y) * (1.0 - suave(tramo(t - v.sale(k.de) + ANTES, -0.18, 0.0)))
+}
+
+/// Grotesca gruesa en mayúsculas y la clave en cursiva con serifa, mucho mayor: composición de revista.
+priv fn sub_editorial(mut l: Lienzo, v: Voz, c: Tonos, t: f32) {
+    let gruesa = Tipo { fuente: GROTESCA, grosor: 800.0, ancho: 82.0, junta: -0.004 }
+    let cursiva = Tipo { fuente: SERIFA, grosor: 400.0, ancho: 100.0, junta: -0.012 }
+    suena_grupos(mut l, v, "clic", 1)
+    let g = v.g
+    let k = clave_de(v.ps, v.toca, g)
+    let mayus = vistas_de(gruesa, v.ps)
+    let (tam, claves) = caben(mut l, cursiva, v.ps, k, 380.0, CENTRADO - 20.0, if k.a - k.de > 2 && !v.z.bajo { 2 } else { 1 })
+    let menuda: f32 = if v.z.bajo { 84.0 } else { 142.0 }
+    let (ta, antes) = en_uno(mut l, gruesa, mayus, Grupo { de: g.de, a: k.de }, menuda)
+    let (td, despues) = en_uno(mut l, gruesa, mayus, Grupo { de: k.a, a: g.a }, menuda)
+    let chico = std.num.min(ta, td)
+    let paso = std.num.max(interlinea(mut l, gruesa, mayus, antes, chico, chico * 1.04), interlinea(mut l, gruesa, mayus, despues, chico, chico * 1.04))
+    let hueco = chico * 0.2
+    let alto = (antes.len() + despues.len()).to_f32() * paso
+    if v.z.bajo {
+        let q = l.tinta(cursiva, une(v.ps, k), tam)
+        tam *= std.num.min(1.0, (v.z.alto - alto - hueco) / std.num.max(q.arriba + q.abajo, 1.0))
+    }
+    let kw: f32 = 0.0
+    let arribas: Vec<f32> = []
+    let abajos: Vec<f32> = []
+    for r in claves {
+        let q = l.tinta(cursiva, une(v.ps, r), tam)
+        arribas.push(q.arriba)
+        abajos.push(q.abajo)
+        alto += q.arriba + q.abajo + hueco
+        kw = std.num.max(kw, q.derecha + q.entra)
+    }
+    if despues.len() == 0 { alto -= hueco }
+    let y = v.z.centro - alto / 2.0
+    let empuje = sin_clave(v, k, antes.len(), y, antes.len().to_f32() * paso, t)
+    // Escalonado: lo de antes arranca donde empieza la clave y lo de después termina donde ella termina.
+    y = filas_gruesas(mut l, gruesa, v, mayus, antes, y + empuje, chico, paso, CX - kw / 2.0, 0.0 - 1.0, kw, c.tinta, t) - empuje
+    let aire = espacio(mut l, cursiva, tam)
+    for j in 0..claves.len() {
+        let r = claves[j]
+        let base = y + arribas[j]
+        y = base + abajos[j] + hueco
+        if t + ANTES < v.sale(r.de) { continue }
+        let w = ancho_fila(mut l, cursiva, v.ps, r, tam, aire)
+        let xs = puestos(mut l, cursiva, v.ps, r, CX - w / 2.0, tam, aire)
+        for i in r.de..r.a {
+            if t + ANTES < v.sale(i) { continue }
+            let va = llegada(t, v.sale(i))
+            // Sube desde su línea base, como destapada.
+            l.recorte(0.0, base - arribas[j] - 14.0, ANCHO, arribas[j] + abajos[j] + 28.0, 0.0)
+            palabra(mut l, cursiva, v.ps[i], v.ps[i], xs[i - r.de], base + (1.0 - va) * arribas[j] * 0.7, tam, de_clave(c, tam), va >= 1.0)
+            l.fin()
+        }
+    }
+    let _ = filas_gruesas(mut l, gruesa, v, mayus, despues, y, chico, paso, CX + kw / 2.0, 1.0, kw, c.tinta, t)
+}
+/// Un solo renglón si así queda de 104 px o más; si no, dos. Lo que ya se pide menor va siempre en uno.
+priv fn en_uno(mut l: Lienzo, tipo: Tipo, ws: Vec<str>, r: Grupo, tam: f32) -> (f32, Vec<Grupo>) {
+    let (q, filas) = caben(mut l, tipo, ws, r, tam, CENTRADO, 1)
+    if q >= 104.0 || tam < 104.0 { return (q, move filas) }
+    caben(mut l, tipo, ws, r, tam, CENTRADO, 2)
+}
+/// Los renglones en mayúsculas. `lado` -1 los pega a la izquierda de la clave y 1 a la derecha; si son más anchos que ella, centrados.
+priv fn filas_gruesas(mut l: Lienzo, tipo: Tipo, v: Voz, mayus: Vec<str>, filas: Vec<Grupo>, y: f32, tam: f32, paso: f32, borde: f32, lado: f32, kw: f32, color: kilat.gfx.Color, t: f32) -> f32 {
+    let aire = espacio(mut l, tipo, tam)
+    let yy = y
+    for r in filas {
+        let w = ancho_fila(mut l, tipo, mayus, r, tam, aire)
+        let x = if w >= kw * 0.92 { CX - w / 2.0 } else if lado < 0.0 { borde } else { borde - w }
+        let xs = puestos(mut l, tipo, mayus, r, x, tam, aire)
+        for i in r.de..r.a {
+            if t + ANTES < v.sale(i) { continue }
+            let k = llegada(t, v.sale(i))
+            palabra(mut l, tipo, mayus[i], v.ps[i], xs[i - r.de], yy + tam * 0.86 + (1.0 - k) * 20.0, tam, tenue(color, k), k >= 1.0)
+        }
+        yy += paso
+    }
+    yy
+}
+
+/// El contexto centrado y la clave grande, rodeada por un óvalo a mano; si la clave es muy larga, subrayada dos veces.
+priv fn sub_ovalo(mut l: Lienzo, v: Voz, est: Estilo, c: Tonos, t: f32) {
+    let chica = Tipo { fuente: GROTESCA, grosor: 800.0, ancho: 90.0, junta: -0.01 }
+    let grande = Tipo { fuente: est.titular.fuente, grosor: std.num.max(est.titular.grosor, 750.0), ancho: est.titular.ancho, junta: est.titular.junta }
+    for x in v.gs { if rodea(v, x) { l.suena(v.trazo(clave_de(v.ps, v.toca, x)), "papel", 2, 1.1) } else if !v.toma { l.suena(v.sale(x.de), "clic", 1, 1.0) } }
+    let g = v.g
+    // Si el plan resaltó algo, el óvalo es solo para eso: los demás grupos van lisos.
+    if !rodea(v, g) {
+        let (tam, filas) = caben(mut l, chica, v.ps, g, if v.z.bajo { 124.0 } else { 140.0 }, CENTRADO, 2)
+        let y = v.z.centro - filas.len().to_f32() * tam * 1.2 / 2.0
+        for r in filas { y = fila_centrada(mut l, chica, v, r, y, tam, c.tinta, t) }
+        return
+    }
+    let k = clave_de(v.ps, v.toca, g)
+    let clave = une(v.ps, k)
+    let (mayor, menuda, hasta) = if v.z.bajo { (124.0f32, 86.0f32, 1u64) } else { (300.0f32, 134.0f32, 2u64) }
+    let tam = l.encaja(grande, clave, mayor, CENTRADO - 150.0)
+    let q = l.tinta(grande, clave, tam)
+    let alto = q.arriba + q.abajo
+    let subraya = (q.derecha + q.entra) / std.num.max(alto, 1.0) > 5.6
+    let (ta, antes) = caben(mut l, chica, v.ps, Grupo { de: g.de, a: k.de }, menuda, CENTRADO, hasta)
+    let (td, despues) = caben(mut l, chica, v.ps, Grupo { de: k.a, a: g.a }, menuda, CENTRADO, hasta)
+    let chico = std.num.min(ta, td)
+    let grueso = std.num.clamp(tam * 0.055, 10.0, 16.0)
+    // El óvalo deja pasar las esquinas de la palabra: de ahí salen sus radios.
+    let ancha = q.derecha + q.entra
+    let rx = std.num.min(std.num.max(ancha * 0.61, ancha / 2.0 + 44.0), 332.0)
+    let ry = std.num.max((alto / 2.0 + grueso + 14.0) / 0.68, alto / 2.0 + 46.0)
+    let pad = ry - alto / 2.0
+    // Abajo no sobra sitio: el óvalo cuenta aunque no tenga nada encima o debajo.
+    let suelto = if v.z.bajo { pad + grueso / 2.0 } else { 0.0 }
+    let sobre_clave = if subraya { chico * 0.2 } else if antes.len() > 0 { pad + 22.0 } else { suelto }
+    let bajo_clave = if subraya { 60.0 } else if despues.len() > 0 { pad + 26.0 } else { suelto }
+    let total = (antes.len() + despues.len()).to_f32() * chico * 1.2 + sobre_clave + alto + bajo_clave
+    ajusta(mut l, v.z, total)
+    let y = v.z.centro - total / 2.0
+    let empuje = sin_clave(v, k, antes.len(), y, antes.len().to_f32() * chico * 1.2, t)
+    for r in antes { y = fila_centrada(mut l, chica, v, r, y + empuje, chico, c.tinta, t) - empuje }
+    y += sobre_clave
+    let base = y + q.arriba
+    if t + ANTES >= v.sale(k.de) {
+        let aire = espacio(mut l, grande, tam)
+        let xs = puestos(mut l, grande, v.ps, k, CX - ancho_fila(mut l, grande, v.ps, k, tam, aire) / 2.0, tam, aire)
+        for i in k.de..k.a {
+            let suya = if v.horas.len() > 0 { v.sale(i) } else { v.sale(k.de) }
+            if t + ANTES < suya { continue }
+            let va = llegada(t, suya)
+            palabra(mut l, grande, v.ps[i], v.ps[i], xs[i - k.de], base + (1.0 - va) * 34.0, tam, tenue(c.tinta, va), va >= 1.0)
+        }
+        let paso_mano = tramo(t - v.trazo(k) + ANTES, 0.04, 0.44)
+        let dibuja = paso_mano * (2.0 - paso_mano)
+        if subraya {
+            let (w, yy) = (q.derecha, base + q.abajo + 26.0)
+            l.trazo([[CX - w / 2.0 - 8.0, yy + 10.0], [CX - w / 6.0, yy + 1.0], [CX + w / 6.0, yy - 3.0], [CX + w / 2.0 + 8.0, yy - 4.0]], grueso, dibuja, c.acento)
+            l.trazo([[CX - w / 4.0, yy + 30.0], [CX + w / 10.0, yy + 23.0], [CX + w * 0.4, yy + 22.0]], grueso * 0.75, frena(tramo(t - v.trazo(k) + ANTES, 0.22, 0.46)), c.acento)
+        } else { l.trazo(ovalo(CX, y + alto / 2.0, rx, ry), grueso, dibuja, c.acento) }
+    }
+    y += alto + bajo_clave
+    for r in despues { y = fila_centrada(mut l, chica, v, r, y, chico, c.tinta, t) }
+}
+priv fn rodea(v: Voz, g: Grupo) -> bool {
+    if !v.pedida { return true }
+    for i in g.de..g.a { if v.toca[i] { return true } }
+    false
+}
+/// Un óvalo hecho de un solo trazo, que se pasa un poco y termina por fuera, como a mano. Es algo cuadrado
+/// (exponente 2,4 en vez de 2) para no cortar las esquinas de la palabra.
+priv fn ovalo(cx: f32, cy: f32, rx: f32, ry: f32) -> Vec<[f32; 2]> {
+    let out: Vec<[f32; 2]> = []
+    let (co, se) = (std.f32.cos(0.035), std.f32.sin(0.035))
+    for i in 0..97u64 {
+        let k = i.to_f32() / 96.0
+        let a = -1.2 - k * 6.62
+        let pulso = 0.024 * std.f32.sin(3.0 * a + 0.7) + 0.016 * std.f32.sin(2.0 * a - 1.3)
+        let g = 0.99 + 0.14 * std.f32.pow(1.0 - k, 9.0) + 0.11 * std.f32.pow(k, 8.0) + pulso
+        let (u, v) = (std.f32.cos(a), std.f32.sin(a))
+        let x = rx * g * std.f32.copysign(std.f32.pow(std.f32.abs(u), 0.84), u)
+        let y = ry * g * std.f32.copysign(std.f32.pow(std.f32.abs(v), 0.84), v)
+        out.push([cx + x * co - y * se, cy + x * se + y * co])
+    }
+    out
+}
+/// Un renglón centrado, palabra a palabra. Devuelve dónde sigue.
+priv fn fila_centrada(mut l: Lienzo, tipo: Tipo, v: Voz, r: Grupo, y: f32, tam: f32, color: kilat.gfx.Color, t: f32) -> f32 {
+    let aire = espacio(mut l, tipo, tam)
+    let xs = puestos(mut l, tipo, v.ps, r, CX - ancho_fila(mut l, tipo, v.ps, r, tam, aire) / 2.0, tam, aire)
+    for i in r.de..r.a {
+        if t + ANTES < v.sale(i) { continue }
+        let k = llegada(t, v.sale(i))
+        palabra(mut l, tipo, v.ps[i], v.ps[i], xs[i - r.de], y + tam * 0.9 + (1.0 - k) * 20.0, tam, tenue(color, k), k >= 1.0)
+    }
+    y + tam * 1.2
+}
+
+/// Una tira de papel: cuáles palabras, a qué tamaño y si es la de la clave.
+struct Tira { r: Grupo, tam: f32, clave: bool }
+
+/// Tiras de papel algo giradas, una por renglón, que se alargan con la voz; la clave va en acento y mayor.
+priv fn sub_tiras(mut l: Lienzo, v: Voz, est: Estilo, c: Tonos, t: f32) {
+    let tipo = if est.titular.fuente == GROTESCA { Tipo { fuente: GROTESCA, grosor: 800.0, ancho: 78.0, junta: -0.004 } } else { est.titular }
+    let g = v.g
+    let mayus = vistas_de(tipo, v.ps)
+    let marcada = rodea(v, g)
+    let k = if marcada { clave_de(v.ps, v.toca, g) } else { Grupo { de: g.a, a: g.a } }
+    let tiras: Vec<Tira> = []
+    let menuda: f32 = if v.z.bajo { 94.0 } else { 144.0 }
+    let lisa: f32 = if v.z.bajo { 104.0 } else { 164.0 }
+    let hasta: u64 = if v.z.bajo && marcada { 1 } else { 2 }
+    let (ta, antes) = caben(mut l, tipo, mayus, Grupo { de: g.de, a: k.de }, if marcada { menuda } else { lisa }, CENTRADO - 100.0, hasta)
+    for r in antes { tiras.push(Tira { r, tam: ta, clave: false }) }
+    let (tk, claves) = caben(mut l, tipo, mayus, k, if v.z.bajo { 140.0 } else { 232.0 }, CENTRADO - 110.0, if k.a - k.de > 1 { hasta } else { 1 })
+    for r in claves { tiras.push(Tira { r, tam: tk, clave: true }) }
+    let (td, despues) = caben(mut l, tipo, mayus, Grupo { de: k.a, a: g.a }, menuda, CENTRADO - 100.0, hasta)
+    for r in despues { tiras.push(Tira { r, tam: td, clave: false }) }
+    suena_grupos(mut l, v, "papel", 2)
+    // La tira va de la tinta más alta a la más baja de su renglón, con el mismo aire arriba, abajo y a los lados.
+    let sube: Vec<f32> = []
+    let baja: Vec<f32> = []
+    let alto: f32 = 0.0
+    for x in tiras {
+        let q = l.tinta(tipo, une(mayus, x.r), x.tam)
+        let (a, b) = (std.num.max(q.arriba, x.tam * 0.66) + x.tam * 0.22, q.abajo + x.tam * 0.22)
+        sube.push(a)
+        baja.push(b)
+        alto += a + b + 4.0
+    }
+    // Las puntas de una tira girada se asoman unos 12 px por arriba y por abajo.
+    ajusta(mut l, v.z, alto + 24.0)
+    let y = v.z.centro - alto / 2.0
+    for j in 0..tiras.len() {
+        let r = tiras[j].r
+        let (tam, es) = (tiras[j].tam, tiras[j].clave)
+        let h = sube[j] + baja[j]
+        let top = y
+        y += h + 4.0
+        if t + ANTES < v.sale(r.de) { continue }
+        let aire = espacio(mut l, tipo, tam)
+        let lado = tam * 0.3 + l.tinta(tipo, mayus[r.de], tam).entra
+        let w = ancho_fila(mut l, tipo, mayus, r, tam, aire) + lado * 2.0
+        let desvio: f32 = if j % 3 == 0 { -14.0 } else if j % 3 == 1 { 14.0 } else { -4.0 }
+        let izq = std.num.clamp(CX - w / 2.0 + desvio, MARGEN, std.num.max(MARGEN + UTIL - w, MARGEN))
+        let xs = puestos(mut l, tipo, mayus, r, izq + lado, tam, aire)
+        // La tira llega hasta la última palabra dicha, y crece hasta la siguiente cuando suena.
+        let ult = std.num.max(std.num.min(v.s, r.a - 1), r.de)
+        let fin = xs[ult - r.de] + l.mide(tipo, mayus[ult], tam) + lado
+        let antes_de = if ult > r.de { xs[ult - 1 - r.de] + l.mide(tipo, mayus[ult - 1], tam) + lado } else { fin }
+        let der = mezcla(antes_de, fin, llegada(t, v.sale(ult)))
+        let cae = llegada(t, v.sale(r.de))
+        let giro: f32 = if j % 3 == 0 { -0.034 } else if j % 3 == 1 { 0.012 } else { -0.022 }
+        let (co, se) = (std.f32.cos(giro), std.f32.sin(giro))
+        let (ex, ey) = (izq + w / 2.0, top + h / 2.0)
+        let escala = mezcla(1.1, 1.0, cae)
+        let previa = l.mat
+        l.mat = previa.mul(kilat.geom.Mat.shift(ex, ey)).mul(kilat.geom.Mat { a: co, b: se, c: 0.0 - se, d: co }).mul(kilat.geom.Mat.scale(escala, escala)).mul(kilat.geom.Mat.shift(0.0 - ex, 0.0 - ey))
+        let papel = if es { c.acento } else { c.tinta }
+        let letra = if es { c.sobre } else { c.suelo }
+        l.relleno(rasgada(izq, top, der, top + h, j, tam), papel)
+        let base = top + sube[j]
+        l.suelo = papel
+        for i in r.de..ult + 1 {
+            if t + ANTES < v.sale(i) { continue }
+            let va = llegada(t, v.sale(i))
+            palabra(mut l, tipo, mayus[i], v.ps[i], xs[i - r.de], base, tam, tenue(letra, va), va >= 1.0 && cae >= 1.0)
+        }
+        l.suelo = c.suelo
+        l.mat = previa
+    }
+}
+/// El contorno de una tira: casi recta arriba y abajo y rasgada en las puntas, siempre igual para la misma tira.
+priv fn rasgada(x0: f32, y0: f32, x1: f32, y1: f32, cual: u64, tam: f32) -> Vec<[f32; 2]> {
+    let out: Vec<[f32; 2]> = [[x0, y0], [x0 + (x1 - x0) * 0.47, y0 - tam * 0.008], [x1, y0 + tam * 0.012]]
+    let h = y1 - y0
+    for m in 1..12u64 { out.push([x1 + mordida(cual, m, tam), y0 + h * (m.to_f32() + mordida(cual + 2, m, 5.0)) / 12.0]) }
+    out.push([x1 - tam * 0.015, y1])
+    out.push([x0 + (x1 - x0) * 0.55, y1 + tam * 0.008])
+    out.push([x0 + tam * 0.012, y1 - tam * 0.008])
+    for m in 1..12u64 { out.push([x0 + mordida(cual + 5, m, tam), y1 - h * (m.to_f32() + mordida(cual + 7, m, 5.0)) / 12.0]) }
+    out
+}
+/// Una ondulación larga con dientes desiguales encima: papel roto a mano, no una sierra.
+priv fn mordida(cual: u64, m: u64, tam: f32) -> f32 {
+    let diente = ((cual * 37 + m * 29 + m * m * 13) % 17).to_f32() - 8.0
+    (std.f32.sin(m.to_f32() * 0.62 + cual.to_f32() * 2.3) * 0.026 + diente * 0.0062) * tam
+}
+
+priv fn partes(texto: str, palabras: u64, letras: u64) -> str {
+    let ps = palabras_de(texto)
+    let toca = marcadas(ps, "")
+    let out = ""
+    for g in agrupa(ps, toca, [], palabras, letras) { out = "$out[${une(ps, g)}]" }
+    out
+}
+test "los grupos cortan en las pausas y no dejan una palabra sola ni terminan en «el»" {
+    assert partes("El mejor corte es el que nadie nota", 4, 22) == "[El mejor corte es][el que nadie nota]"
+    assert partes("Si no te entienden en tres segundos ya perdiste", 4, 22) == "[Si no te entienden][en tres segundos][ya perdiste]"
+    assert partes("Corta antes, respira y sigue", 4, 22) == "[Corta antes,][respira y sigue]"
+    assert partes("Ya", 4, 22) == "[Ya]"
+}
+test "la clave es lo resaltado o la palabra más larga que dice algo" {
+    let ps = palabras_de("para que la gente mire")
+    let nada = marcadas(ps, "")
+    let k = clave_de(ps, nada, Grupo { de: 0, a: 5 })
+    assert k.de == 3 && k.a == 4
+    let pedida = marcadas(ps, "que la")
+    let q = clave_de(ps, pedida, Grupo { de: 0, a: 5 })
+    assert q.de == 1 && q.a == 3
+}
+test "las mayúsculas respetan las tildes y la eñe" {
+    assert std.text.upper("año, ¿éxito? úñ") == "AÑO, ¿ÉXITO? ÚÑ"
+}

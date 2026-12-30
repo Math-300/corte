@@ -1,0 +1,550 @@
+# Casos de las reglas. Los corre tools/casos.sh en los cinco estilos.
+# bien | plan que tiene que pasar          mal | trozo del aviso que se espera | plan que hay que rechazar
+# Frases normales, con el tiempo de lectura justo
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Si no te entienden en tres segundos ya perdiste"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 3.2, "texto": "Si no te entienden en tres segundos ya perdiste"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 3.2, "texto": "Si no te entienden en tres segundos ya perdiste"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Haz que cada segundo se gane el siguiente"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "Haz que cada segundo se gane el siguiente"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.9, "texto": "Haz que cada segundo se gane el siguiente"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "El mejor corte es el que nadie nota"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "El mejor corte es el que nadie nota"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.9, "texto": "El mejor corte es el que nadie nota"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 3.5, "texto": "Tu cliente no compra lo que haces, compra por qué"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 3.5, "texto": "Tu cliente no compra lo que haces, compra por qué"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 3.5, "texto": "Tu cliente no compra lo que haces, compra por qué"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Nadie va a ver tu video dos veces"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "Nadie va a ver tu video dos veces"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.9, "texto": "Nadie va a ver tu video dos veces"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Deja de grabar sin guion"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.0, "texto": "Deja de grabar sin guion"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "Deja de grabar sin guion"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.3, "texto": "Yo no vendo cursos, vendo tiempo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.3, "texto": "Yo no vendo cursos, vendo tiempo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.3, "texto": "Yo no vendo cursos, vendo tiempo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "Lo que no se mide no mejora"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.6, "texto": "Lo que no se mide no mejora"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.6, "texto": "Lo que no se mide no mejora"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "La gente no lee, mira"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.0, "texto": "La gente no lee, mira"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "La gente no lee, mira"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.3, "texto": "Tu primer cliente ya te conoce"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.3, "texto": "Tu primer cliente ya te conoce"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.3, "texto": "Tu primer cliente ya te conoce"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "No es suerte, es oficio"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.0, "texto": "No es suerte, es oficio"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "No es suerte, es oficio"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Un buen gancho vale más que una buena cámara"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 3.2, "texto": "Un buen gancho vale más que una buena cámara"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 3.2, "texto": "Un buen gancho vale más que una buena cámara"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.3, "texto": "Hoy te cuento cómo lo hice"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.3, "texto": "Hoy te cuento cómo lo hice"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.3, "texto": "Hoy te cuento cómo lo hice"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "Esto es lo que nadie te dice"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.6, "texto": "Esto es lo que nadie te dice"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.6, "texto": "Esto es lo que nadie te dice"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "Con la IA esto toma diez minutos"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.6, "texto": "Con la IA esto toma diez minutos"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.6, "texto": "Con la IA esto toma diez minutos"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Y así fue como perdí mi primer negocio"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "Y así fue como perdí mi primer negocio"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.9, "texto": "Y así fue como perdí mi primer negocio"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Si lo haces una vez es un favor"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "Si lo haces una vez es un favor"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.9, "texto": "Si lo haces una vez es un favor"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Primero escucha y después ofrece"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.0, "texto": "Primero escucha y después ofrece"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "Primero escucha y después ofrece"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Cobra por el resultado, no por la hora"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "Cobra por el resultado, no por la hora"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.9, "texto": "Cobra por el resultado, no por la hora"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Todo cambió el día que dije que no"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "Todo cambió el día que dije que no"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.9, "texto": "Todo cambió el día que dije que no"}]}
+# Números
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 0}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 7}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 45}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 1234567}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 27001000}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 123456789}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 1234567890}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": -5}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 2.5}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 1.25}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 2.6, "datos": [{"nombre": "total", "valor": 45, "unidad": "minutos"}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 2.6, "datos": [{"nombre": "total", "valor": 100, "unidad": "%"}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 2.6, "datos": [{"nombre": "total", "valor": 2.5, "unidad": "millones"}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 2.6, "datos": [{"nombre": "total", "valor": 9, "unidad": "de cada 10"}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 2.6, "datos": [{"nombre": "total", "valor": 120, "unidad": "km/h"}]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 1.1, "datos": [{"nombre": "ventas", "valor": 1234567}]}]}
+mal|no se puede escribir|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 3.0, "datos": [{"nombre": "pesos", "valor": 1000000000000000.0}]}]}
+# Barras
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "suelo": "base"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "lista", "dura": 6.0, "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios", "Pon subtítulos grandes", "Cierra con pregunta"], "suelo": "base"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "suelo": "inverso"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "lista", "dura": 6.0, "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios", "Pon subtítulos grandes", "Cierra con pregunta"], "suelo": "inverso"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "lista", "dura": 6.0, "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios", "Pon subtítulos grandes", "Cierra con pregunta"], "suelo": "lleno"}]}
+mal|mayor que cero|{"estilo": "cobalto", "escenas": [{"pieza": "barras", "dura": 2.4, "texto": "Ventas", "datos": [{"nombre": "Ene", "valor": 0}, {"nombre": "Feb", "valor": 0}]}]}
+mal|negativos|{"estilo": "cobalto", "escenas": [{"pieza": "barras", "dura": 2.4, "texto": "Ventas", "datos": [{"nombre": "Ene", "valor": -5}, {"nombre": "Feb", "valor": 3}]}]}
+# Transiciones: ninguna se come una palabra, y ninguna inventa textos encimados
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.4, "texto": "Nunca pagues por algo gratis", "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "voz", "dura": 3.6, "texto": "Cada palabra aparece justo cuando suena la voz", "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "dura": 5.0, "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra", "¿Y si sobra?", "Se va"], "resalta": "Se va", "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "dura": 2.4, "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cita", "dura": 3.4, "texto": "El mejor corte es el que nadie nota", "resalta": "nadie nota", "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "entra": "barrido"}]}
+mal|piden|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.0, "texto": "Nunca pagues por algo gratis", "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.4, "texto": "Nunca pagues por algo gratis", "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "voz", "dura": 3.6, "texto": "Cada palabra aparece justo cuando suena la voz", "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "dura": 5.0, "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra", "¿Y si sobra?", "Se va"], "resalta": "Se va", "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "dura": 2.4, "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cita", "dura": 3.4, "texto": "El mejor corte es el que nadie nota", "resalta": "nadie nota", "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "entra": "circulo"}]}
+mal|piden|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.0, "texto": "Nunca pagues por algo gratis", "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.4, "texto": "Nunca pagues por algo gratis", "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "voz", "dura": 3.6, "texto": "Cada palabra aparece justo cuando suena la voz", "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "dura": 5.0, "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra", "¿Y si sobra?", "Se va"], "resalta": "Se va", "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "dura": 2.4, "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cita", "dura": 3.4, "texto": "El mejor corte es el que nadie nota", "resalta": "nadie nota", "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "entra": "empuje"}]}
+mal|piden|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.0, "texto": "Nunca pagues por algo gratis", "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.4, "texto": "Nunca pagues por algo gratis", "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "voz", "dura": 3.6, "texto": "Cada palabra aparece justo cuando suena la voz", "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "dura": 5.0, "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra", "¿Y si sobra?", "Se va"], "resalta": "Se va", "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "dura": 2.4, "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cita", "dura": 3.4, "texto": "El mejor corte es el que nadie nota", "resalta": "nadie nota", "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "entra": "persiana"}]}
+mal|piden|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.0, "texto": "Nunca pagues por algo gratis", "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.4, "texto": "Nunca pagues por algo gratis", "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "voz", "dura": 3.6, "texto": "Cada palabra aparece justo cuando suena la voz", "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "dura": 5.0, "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra", "¿Y si sobra?", "Se va"], "resalta": "Se va", "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "dura": 2.4, "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cita", "dura": 3.4, "texto": "El mejor corte es el que nadie nota", "resalta": "nadie nota", "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "dura": 5.0, "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "entra": "acerca"}]}
+mal|piden|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "golpe", "dura": 2.0, "texto": "Nunca pagues por algo gratis", "entra": "acerca"}]}
+# Una sola palabra, en el tiempo que dice la regla
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "apilado", "dura": 0.8, "lineas": ["Ritmo"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "lista", "dura": 0.8, "lineas": ["Ritmo"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "pasos", "dura": 0.8, "lineas": ["Ritmo"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "avisos", "dura": 0.8, "lineas": ["Ritmo"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "chat", "dura": 0.8, "lineas": ["Ritmo"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "tarjetas", "dura": 0.8, "lineas": ["Ritmo"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Ritmo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 0.8, "texto": "Ritmo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 0.8, "texto": "Ritmo"}]}
+# Letras que cuelgan y tildes
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "apilado", "dura": 1.4, "lineas": ["gyp", "gyp", "gyp"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "apilado", "dura": 1.4, "lineas": ["¿Qué,", "Ángel?", "Índice"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "versus", "dura": 1.6, "lineas": ["Página", "Ágape"], "resalta": "Ágape"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "tacha", "dura": 2.6, "lineas": ["Página vieja", "Página ágil"]}]}
+# Signos, saltos de línea y espacios
+mal|no tiene|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Fuego 🔥"}]}
+mal|no tiene|{"estilo": "cobalto", "escenas": [{"pieza": "apilado", "dura": 1.5, "lineas": ["✓ listo"]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola\nmundo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "apilado", "dura": 1.8, "lineas": ["Uno\tdos", "  tres   cuatro "], "resalta": "tres cuatro"}]}
+# Lo que resalta
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 3.2, "texto": "El mejor corte es el que nadie nota.", "resalta": "nadie nota"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.8, "texto": "Tienes un segundo.", "resalta": "segundo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 3.2, "texto": "No es lo que dices, es lo que haces", "resalta": "lo que haces"}]}
+mal|no está|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.8, "texto": "Tienes un segundo", "resalta": "jirafa"}]}
+mal|no está|{"estilo": "cobalto", "escenas": [{"pieza": "chat", "dura": 3.0, "lineas": ["Hola", "Chao"], "resalta": "jirafa"}]}
+mal|resalta|{"estilo": "cobalto", "escenas": [{"pieza": "versus", "dura": 2.4, "lineas": ["Relleno", "Ritmo"]}]}
+mal|resalta|{"estilo": "cobalto", "escenas": [{"pieza": "cinta", "dura": 1.8, "texto": "Tienes un segundo", "resalta": "segundo"}]}
+# Duración
+mal|dura|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.0, "texto": "Hola"}, {"pieza": "cinta", "dura": 0, "texto": "Corte"}]}
+mal|dura|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.0, "texto": "Hola"}, {"pieza": "cinta", "dura": -1.5, "texto": "Corte"}]}
+mal|dura|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.0, "texto": "Hola"}, {"pieza": "cinta", "dura": 3600, "texto": "Corte"}]}
+mal|dura|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.0, "texto": "Hola"}, {"pieza": "cinta", "dura": 1000000000.0, "texto": "Corte"}]}
+mal|dura|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.0, "texto": "Hola"}, {"pieza": "cinta", "dura": 1e+30, "texto": "Corte"}]}
+# Contenido que sobra, falta o viene vacío
+mal|lineas|{"estilo": "cobalto", "escenas": [{"pieza": "versus", "dura": 3.0, "lineas": ["Uno", "Dos", "Tres"], "resalta": "Uno"}]}
+mal|lineas|{"estilo": "cobalto", "escenas": [{"pieza": "versus", "dura": 3.0, "lineas": ["Uno"], "resalta": "Uno"}]}
+mal|datos|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 4.0, "datos": [{"nombre": "uno", "valor": 1}, {"nombre": "dos", "valor": 2}, {"nombre": "tres", "valor": 3}]}]}
+mal|texto|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "dura": 4.0, "texto": "Se pierde", "datos": [{"nombre": "uno", "valor": 1}]}]}
+mal|texto|{"estilo": "cobalto", "escenas": [{"pieza": "cinta", "dura": 1.4}]}
+mal|vacío|{"estilo": "cobalto", "escenas": [{"pieza": "lista", "dura": 3.0, "lineas": ["Uno", "", "Tres"]}]}
+mal|lineas|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "lineas": ["Hola"]}]}
+mal|lineas|{"estilo": "cobalto", "escenas": [{"pieza": "tacha", "dura": 3.0, "lineas": ["Uno"]}]}
+mal|lineas|{"estilo": "cobalto", "escenas": [{"pieza": "buscador", "dura": 6.0, "texto": "hola", "lineas": ["a", "b", "c", "d"]}]}
+mal|datos|{"estilo": "cobalto", "escenas": [{"pieza": "curva", "dura": 3.0, "datos": [{"nombre": "uno", "valor": 1}]}]}
+mal|valro|{"estilo":"cobalto","escenas":[{"pieza":"cifra","dura":2.5,"datos":[{"nombre":"total","valro":45}]}]}
+mal|transicion|{"estilo":"cobalto","escenas":[{"pieza":"golpe","dura":1.5,"texto":"Hola","transicion":"barrido"}]}
+# Antes no terminaba nunca
+mal|no tiene|{"estilo": "cobalto", "escenas": [{"pieza": "cinta", "dura": 1.4, "texto": "á́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́"}]}
+# Cada pieza con el tiempo mínimo exacto que pide la regla, sola y después de cada transición
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "apilado", "lineas": ["Menos ruido", "más ritmo"], "resalta": "más ritmo", "dura": 1.7}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Menos ruido", "más ritmo"], "resalta": "más ritmo", "dura": 2.0, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Menos ruido", "más ritmo"], "resalta": "más ritmo", "dura": 2.0, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Menos ruido", "más ritmo"], "resalta": "más ritmo", "dura": 2.0, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Menos ruido", "más ritmo"], "resalta": "más ritmo", "dura": 2.0, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Menos ruido", "más ritmo"], "resalta": "más ritmo", "dura": 2.0, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "apilado", "lineas": ["Corta", "lo que", "no suma"], "dura": 2.0}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Corta", "lo que", "no suma"], "dura": 2.3, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Corta", "lo que", "no suma"], "dura": 2.3, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Corta", "lo que", "no suma"], "dura": 2.3, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Corta", "lo que", "no suma"], "dura": 2.3, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "apilado", "lineas": ["Corta", "lo que", "no suma"], "dura": 2.3, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "datos": [{"nombre": "reproducciones", "valor": 48200}], "dura": 1.1}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "reproducciones", "valor": 48200}], "dura": 1.4, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "reproducciones", "valor": 48200}], "dura": 1.4, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "reproducciones", "valor": 48200}], "dura": 1.4, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "reproducciones", "valor": 48200}], "dura": 1.4, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "reproducciones", "valor": 48200}], "dura": 1.4, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cifra", "datos": [{"nombre": "de la gente se va", "valor": 65, "unidad": "%"}], "dura": 2.3}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "de la gente se va", "valor": 65, "unidad": "%"}], "dura": 2.6, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "de la gente se va", "valor": 65, "unidad": "%"}], "dura": 2.6, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "de la gente se va", "valor": 65, "unidad": "%"}], "dura": 2.6, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "de la gente se va", "valor": 65, "unidad": "%"}], "dura": 2.6, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "cifra", "datos": [{"nombre": "de la gente se va", "valor": 65, "unidad": "%"}], "dura": 2.6, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "barras", "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "dura": 4.4}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "dura": 4.7, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "dura": 4.7, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "dura": 4.7, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "dura": 4.7, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Ventas por mes", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}], "resalta": "May", "dura": 4.7, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "barras", "texto": "Antes y después", "datos": [{"nombre": "Antes", "valor": 12}, {"nombre": "Después", "valor": 34}], "resalta": "Después", "dura": 2.6}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Antes y después", "datos": [{"nombre": "Antes", "valor": 12}, {"nombre": "Después", "valor": 34}], "resalta": "Después", "dura": 2.9, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Antes y después", "datos": [{"nombre": "Antes", "valor": 12}, {"nombre": "Después", "valor": 34}], "resalta": "Después", "dura": 2.9, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Antes y después", "datos": [{"nombre": "Antes", "valor": 12}, {"nombre": "Después", "valor": 34}], "resalta": "Después", "dura": 2.9, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Antes y después", "datos": [{"nombre": "Antes", "valor": 12}, {"nombre": "Después", "valor": 34}], "resalta": "Después", "dura": 2.9, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "barras", "texto": "Antes y después", "datos": [{"nombre": "Antes", "valor": 12}, {"nombre": "Después", "valor": 34}], "resalta": "Después", "dura": 2.9, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "curva", "texto": "Retención", "datos": [{"nombre": "0 s", "valor": 100, "unidad": "%"}, {"nombre": "3 s", "valor": 62, "unidad": "%"}, {"nombre": "10 s", "valor": 41, "unidad": "%"}], "dura": 3.5}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Retención", "datos": [{"nombre": "0 s", "valor": 100, "unidad": "%"}, {"nombre": "3 s", "valor": 62, "unidad": "%"}, {"nombre": "10 s", "valor": 41, "unidad": "%"}], "dura": 3.8, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Retención", "datos": [{"nombre": "0 s", "valor": 100, "unidad": "%"}, {"nombre": "3 s", "valor": 62, "unidad": "%"}, {"nombre": "10 s", "valor": 41, "unidad": "%"}], "dura": 3.8, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Retención", "datos": [{"nombre": "0 s", "valor": 100, "unidad": "%"}, {"nombre": "3 s", "valor": 62, "unidad": "%"}, {"nombre": "10 s", "valor": 41, "unidad": "%"}], "dura": 3.8, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Retención", "datos": [{"nombre": "0 s", "valor": 100, "unidad": "%"}, {"nombre": "3 s", "valor": 62, "unidad": "%"}, {"nombre": "10 s", "valor": 41, "unidad": "%"}], "dura": 3.8, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Retención", "datos": [{"nombre": "0 s", "valor": 100, "unidad": "%"}, {"nombre": "3 s", "valor": 62, "unidad": "%"}, {"nombre": "10 s", "valor": 41, "unidad": "%"}], "dura": 3.8, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "curva", "texto": "Saldo", "datos": [{"nombre": "Ene", "valor": -5}, {"nombre": "Feb", "valor": 3.5}, {"nombre": "Mar", "valor": 8}], "dura": 2.6}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Saldo", "datos": [{"nombre": "Ene", "valor": -5}, {"nombre": "Feb", "valor": 3.5}, {"nombre": "Mar", "valor": 8}], "dura": 2.9, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Saldo", "datos": [{"nombre": "Ene", "valor": -5}, {"nombre": "Feb", "valor": 3.5}, {"nombre": "Mar", "valor": 8}], "dura": 2.9, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Saldo", "datos": [{"nombre": "Ene", "valor": -5}, {"nombre": "Feb", "valor": 3.5}, {"nombre": "Mar", "valor": 8}], "dura": 2.9, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Saldo", "datos": [{"nombre": "Ene", "valor": -5}, {"nombre": "Feb", "valor": 3.5}, {"nombre": "Mar", "valor": 8}], "dura": 2.9, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "curva", "texto": "Saldo", "datos": [{"nombre": "Ene", "valor": -5}, {"nombre": "Feb", "valor": 3.5}, {"nombre": "Mar", "valor": 8}], "dura": 2.9, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "lista", "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios"], "dura": 3.5}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "lista", "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios"], "dura": 3.8, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "lista", "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios"], "dura": 3.8, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "lista", "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios"], "dura": 3.8, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "lista", "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios"], "dura": 3.8, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "lista", "lineas": ["Graba en vertical", "Habla mirando al lente", "Corta los silencios"], "dura": 3.8, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "versus", "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "dura": 1.1}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "dura": 1.4, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "dura": 1.4, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "dura": 1.4, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "dura": 1.4, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Relleno", "Ritmo"], "resalta": "Ritmo", "dura": 1.4, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "versus", "lineas": ["Ritmo", "Relleno"], "resalta": "Ritmo", "dura": 1.1}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Ritmo", "Relleno"], "resalta": "Ritmo", "dura": 1.4, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Ritmo", "Relleno"], "resalta": "Ritmo", "dura": 1.4, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Ritmo", "Relleno"], "resalta": "Ritmo", "dura": 1.4, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Ritmo", "Relleno"], "resalta": "Ritmo", "dura": 1.4, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "versus", "lineas": ["Ritmo", "Relleno"], "resalta": "Ritmo", "dura": 1.4, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "tacha", "lineas": ["Grabar más", "Cortar mejor"], "dura": 2.0}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tacha", "lineas": ["Grabar más", "Cortar mejor"], "dura": 2.3, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tacha", "lineas": ["Grabar más", "Cortar mejor"], "dura": 2.3, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tacha", "lineas": ["Grabar más", "Cortar mejor"], "dura": 2.3, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tacha", "lineas": ["Grabar más", "Cortar mejor"], "dura": 2.3, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tacha", "lineas": ["Grabar más", "Cortar mejor"], "dura": 2.3, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "buscador", "texto": "cómo editar rápido", "lineas": ["cómo editar rápido en celular", "cómo editar rápido un reel"], "resalta": "cómo editar rápido un reel", "dura": 4.4}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "buscador", "texto": "cómo editar rápido", "lineas": ["cómo editar rápido en celular", "cómo editar rápido un reel"], "resalta": "cómo editar rápido un reel", "dura": 4.7, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "buscador", "texto": "cómo editar rápido", "lineas": ["cómo editar rápido en celular", "cómo editar rápido un reel"], "resalta": "cómo editar rápido un reel", "dura": 4.7, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "buscador", "texto": "cómo editar rápido", "lineas": ["cómo editar rápido en celular", "cómo editar rápido un reel"], "resalta": "cómo editar rápido un reel", "dura": 4.7, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "buscador", "texto": "cómo editar rápido", "lineas": ["cómo editar rápido en celular", "cómo editar rápido un reel"], "resalta": "cómo editar rápido un reel", "dura": 4.7, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "buscador", "texto": "cómo editar rápido", "lineas": ["cómo editar rápido en celular", "cómo editar rápido un reel"], "resalta": "cómo editar rápido un reel", "dura": 4.7, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "chat", "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra"], "dura": 3.2}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra"], "dura": 3.5, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra"], "dura": 3.5, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra"], "dura": 3.5, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra"], "dura": 3.5, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "chat", "lineas": ["¿Cuánto dura el corte?", "Lo que dure la palabra"], "dura": 3.5, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "avisos", "lineas": ["Nuevo comentario", "Tienes tres ventas", "Pago recibido"], "resalta": "Pago recibido", "dura": 2.6}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "avisos", "lineas": ["Nuevo comentario", "Tienes tres ventas", "Pago recibido"], "resalta": "Pago recibido", "dura": 2.9, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "avisos", "lineas": ["Nuevo comentario", "Tienes tres ventas", "Pago recibido"], "resalta": "Pago recibido", "dura": 2.9, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "avisos", "lineas": ["Nuevo comentario", "Tienes tres ventas", "Pago recibido"], "resalta": "Pago recibido", "dura": 2.9, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "avisos", "lineas": ["Nuevo comentario", "Tienes tres ventas", "Pago recibido"], "resalta": "Pago recibido", "dura": 2.9, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "avisos", "lineas": ["Nuevo comentario", "Tienes tres ventas", "Pago recibido"], "resalta": "Pago recibido", "dura": 2.9, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "pasos", "lineas": ["Graba", "Corta", "Publica"], "resalta": "Publica", "dura": 1.4}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "pasos", "lineas": ["Graba", "Corta", "Publica"], "resalta": "Publica", "dura": 1.7, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "pasos", "lineas": ["Graba", "Corta", "Publica"], "resalta": "Publica", "dura": 1.7, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "pasos", "lineas": ["Graba", "Corta", "Publica"], "resalta": "Publica", "dura": 1.7, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "pasos", "lineas": ["Graba", "Corta", "Publica"], "resalta": "Publica", "dura": 1.7, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "pasos", "lineas": ["Graba", "Corta", "Publica"], "resalta": "Publica", "dura": 1.7, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "tarjetas", "lineas": ["Una idea por plano", "Un gesto por idea", "Un corte por gesto"], "dura": 4.1}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tarjetas", "lineas": ["Una idea por plano", "Un gesto por idea", "Un corte por gesto"], "dura": 4.4, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tarjetas", "lineas": ["Una idea por plano", "Un gesto por idea", "Un corte por gesto"], "dura": 4.4, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tarjetas", "lineas": ["Una idea por plano", "Un gesto por idea", "Un corte por gesto"], "dura": 4.4, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tarjetas", "lineas": ["Una idea por plano", "Un gesto por idea", "Un corte por gesto"], "dura": 4.4, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tarjetas", "lineas": ["Una idea por plano", "Un gesto por idea", "Un corte por gesto"], "dura": 4.4, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "tacha", "lineas": ["Más", "Mejor"], "dura": 1.4}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tacha", "lineas": ["Más", "Mejor"], "dura": 1.7, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 0.8, "texto": "Hola"}, {"pieza": "tacha", "lineas": ["Más", "Mejor"], "dura": 1.7, "entra": "persiana"}]}
+# Sonido: se calla entero o por escena, se cambia por nombre, y un nombre que no existe no pasa
+bien|{"estilo": "cobalto", "sonido": "no", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo"}]}
+bien|{"estilo": "cobalto", "sonido": "auto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": "campanita"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": "no"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": "auto"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.9, "texto": "El mejor corte es el que nadie nota", "sonido": "golpe-grave"}]}
+mal|no existe el sonido «zas»|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": "zas"}]}
+mal|no existe el sonido «»|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": ""}]}
+mal|no existe el sonido «Pop»|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": "Pop"}]}
+mal|no existe el sonido «pop»: en el plan va «auto» o «no»|{"estilo": "cobalto", "sonido": "pop", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo"}]}
+mal|no existe el sonido «quizá»|{"estilo": "cobalto", "sonido": "quizá", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo"}]}
+mal|el plan no se entiende|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": 3}]}
+mal|nadie usa la clave «sonidos»|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonidos": "pop"}]}
+# Subtítulos: cada uno con frases cortas y largas, palabras larguísimas, tildes, signos, números y los tres suelos
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Ritmo", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Corta ya", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Deja de grabar", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "resalta": "nadie nota"}, {"pieza": "voz", "dura": 2.3, "texto": "La gente no lee, primero mira", "suelo": "inverso", "resalta": "mira"}, {"pieza": "voz", "dura": 2.0, "texto": "Ritmo antes que efectos bonitos", "suelo": "lleno", "resalta": "Ritmo"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "base"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "inverso"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "La hiperpersonalización automatizada transforma extraordinariamente cualquier microaprendizaje", "suelo": "base"}, {"pieza": "voz", "dura": 1.1, "texto": "Otorrinolaringológicamente impresionante", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.1, "texto": "Es electroencefalografista", "suelo": "lleno", "resalta": "electroencefalografista"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "¿Cómo está tu edición, señor Núñez? ¡Pésima!", "suelo": "base"}, {"pieza": "voz", "dura": 3.5, "texto": "En 2026 subimos 1.000.000 de vistas: +37% en 3 días.", "suelo": "inverso", "resalta": "1.000.000"}, {"pieza": "voz", "dura": 2.3, "texto": "«Ángel» pidió quince subtítulos… ¡ÚLTIMA VEZ!", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Primero el gancho", "suelo": "base"}, {"pieza": "voz", "dura": 1.7, "texto": "Luego la prueba", "suelo": "inverso", "entra": "barrido"}, {"pieza": "voz", "dura": 1.1, "texto": "Ya", "suelo": "lleno", "entra": "circulo"}, {"pieza": "voz", "dura": 2.3, "texto": "Al final pides que comenten", "suelo": "base", "entra": "empuje"}, {"pieza": "voz", "dura": 2.0, "texto": "Corta en la voz", "suelo": "inverso", "entra": "persiana"}, {"pieza": "voz", "dura": 1.7, "texto": "Sin relleno nunca", "suelo": "lleno", "entra": "acerca", "resalta": "relleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 4.7, "texto": "No es lo que dices, es lo que haces con la cámara cada día", "suelo": "base", "resalta": "lo que haces"}, {"pieza": "voz", "dura": 2.6, "texto": "Corta, corta, corta y vuelve a cortar", "suelo": "inverso", "resalta": "cortar"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Ritmo", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Corta ya", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Deja de grabar", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "resalta": "nadie nota"}, {"pieza": "voz", "dura": 2.3, "texto": "La gente no lee, primero mira", "suelo": "inverso", "resalta": "mira"}, {"pieza": "voz", "dura": 2.0, "texto": "Ritmo antes que efectos bonitos", "suelo": "lleno", "resalta": "Ritmo"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "base"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "inverso"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "La hiperpersonalización automatizada transforma extraordinariamente cualquier microaprendizaje", "suelo": "base"}, {"pieza": "voz", "dura": 1.1, "texto": "Otorrinolaringológicamente impresionante", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.1, "texto": "Es electroencefalografista", "suelo": "lleno", "resalta": "electroencefalografista"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "¿Cómo está tu edición, señor Núñez? ¡Pésima!", "suelo": "base"}, {"pieza": "voz", "dura": 3.5, "texto": "En 2026 subimos 1.000.000 de vistas: +37% en 3 días.", "suelo": "inverso", "resalta": "1.000.000"}, {"pieza": "voz", "dura": 2.3, "texto": "«Ángel» pidió quince subtítulos… ¡ÚLTIMA VEZ!", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Primero el gancho", "suelo": "base"}, {"pieza": "voz", "dura": 1.7, "texto": "Luego la prueba", "suelo": "inverso", "entra": "barrido"}, {"pieza": "voz", "dura": 1.1, "texto": "Ya", "suelo": "lleno", "entra": "circulo"}, {"pieza": "voz", "dura": 2.3, "texto": "Al final pides que comenten", "suelo": "base", "entra": "empuje"}, {"pieza": "voz", "dura": 2.0, "texto": "Corta en la voz", "suelo": "inverso", "entra": "persiana"}, {"pieza": "voz", "dura": 1.7, "texto": "Sin relleno nunca", "suelo": "lleno", "entra": "acerca", "resalta": "relleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 4.7, "texto": "No es lo que dices, es lo que haces con la cámara cada día", "suelo": "base", "resalta": "lo que haces"}, {"pieza": "voz", "dura": 2.6, "texto": "Corta, corta, corta y vuelve a cortar", "suelo": "inverso", "resalta": "cortar"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Ritmo", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Corta ya", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Deja de grabar", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "resalta": "nadie nota"}, {"pieza": "voz", "dura": 2.3, "texto": "La gente no lee, primero mira", "suelo": "inverso", "resalta": "mira"}, {"pieza": "voz", "dura": 2.0, "texto": "Ritmo antes que efectos bonitos", "suelo": "lleno", "resalta": "Ritmo"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "base"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "inverso"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "La hiperpersonalización automatizada transforma extraordinariamente cualquier microaprendizaje", "suelo": "base"}, {"pieza": "voz", "dura": 1.1, "texto": "Otorrinolaringológicamente impresionante", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.1, "texto": "Es electroencefalografista", "suelo": "lleno", "resalta": "electroencefalografista"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "¿Cómo está tu edición, señor Núñez? ¡Pésima!", "suelo": "base"}, {"pieza": "voz", "dura": 3.5, "texto": "En 2026 subimos 1.000.000 de vistas: +37% en 3 días.", "suelo": "inverso", "resalta": "1.000.000"}, {"pieza": "voz", "dura": 2.3, "texto": "«Ángel» pidió quince subtítulos… ¡ÚLTIMA VEZ!", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Primero el gancho", "suelo": "base"}, {"pieza": "voz", "dura": 1.7, "texto": "Luego la prueba", "suelo": "inverso", "entra": "barrido"}, {"pieza": "voz", "dura": 1.1, "texto": "Ya", "suelo": "lleno", "entra": "circulo"}, {"pieza": "voz", "dura": 2.3, "texto": "Al final pides que comenten", "suelo": "base", "entra": "empuje"}, {"pieza": "voz", "dura": 2.0, "texto": "Corta en la voz", "suelo": "inverso", "entra": "persiana"}, {"pieza": "voz", "dura": 1.7, "texto": "Sin relleno nunca", "suelo": "lleno", "entra": "acerca", "resalta": "relleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 4.7, "texto": "No es lo que dices, es lo que haces con la cámara cada día", "suelo": "base", "resalta": "lo que haces"}, {"pieza": "voz", "dura": 2.6, "texto": "Corta, corta, corta y vuelve a cortar", "suelo": "inverso", "resalta": "cortar"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Ritmo", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Corta ya", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Deja de grabar", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "resalta": "nadie nota"}, {"pieza": "voz", "dura": 2.3, "texto": "La gente no lee, primero mira", "suelo": "inverso", "resalta": "mira"}, {"pieza": "voz", "dura": 2.0, "texto": "Ritmo antes que efectos bonitos", "suelo": "lleno", "resalta": "Ritmo"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "base"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "inverso"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "La hiperpersonalización automatizada transforma extraordinariamente cualquier microaprendizaje", "suelo": "base"}, {"pieza": "voz", "dura": 1.1, "texto": "Otorrinolaringológicamente impresionante", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.1, "texto": "Es electroencefalografista", "suelo": "lleno", "resalta": "electroencefalografista"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "¿Cómo está tu edición, señor Núñez? ¡Pésima!", "suelo": "base"}, {"pieza": "voz", "dura": 3.5, "texto": "En 2026 subimos 1.000.000 de vistas: +37% en 3 días.", "suelo": "inverso", "resalta": "1.000.000"}, {"pieza": "voz", "dura": 2.3, "texto": "«Ángel» pidió quince subtítulos… ¡ÚLTIMA VEZ!", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Primero el gancho", "suelo": "base"}, {"pieza": "voz", "dura": 1.7, "texto": "Luego la prueba", "suelo": "inverso", "entra": "barrido"}, {"pieza": "voz", "dura": 1.1, "texto": "Ya", "suelo": "lleno", "entra": "circulo"}, {"pieza": "voz", "dura": 2.3, "texto": "Al final pides que comenten", "suelo": "base", "entra": "empuje"}, {"pieza": "voz", "dura": 2.0, "texto": "Corta en la voz", "suelo": "inverso", "entra": "persiana"}, {"pieza": "voz", "dura": 1.7, "texto": "Sin relleno nunca", "suelo": "lleno", "entra": "acerca", "resalta": "relleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 4.7, "texto": "No es lo que dices, es lo que haces con la cámara cada día", "suelo": "base", "resalta": "lo que haces"}, {"pieza": "voz", "dura": 2.6, "texto": "Corta, corta, corta y vuelve a cortar", "suelo": "inverso", "resalta": "cortar"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Ritmo", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Corta ya", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Deja de grabar", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "resalta": "nadie nota"}, {"pieza": "voz", "dura": 2.3, "texto": "La gente no lee, primero mira", "suelo": "inverso", "resalta": "mira"}, {"pieza": "voz", "dura": 2.0, "texto": "Ritmo antes que efectos bonitos", "suelo": "lleno", "resalta": "Ritmo"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "base"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "inverso"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "La hiperpersonalización automatizada transforma extraordinariamente cualquier microaprendizaje", "suelo": "base"}, {"pieza": "voz", "dura": 1.1, "texto": "Otorrinolaringológicamente impresionante", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.1, "texto": "Es electroencefalografista", "suelo": "lleno", "resalta": "electroencefalografista"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "¿Cómo está tu edición, señor Núñez? ¡Pésima!", "suelo": "base"}, {"pieza": "voz", "dura": 3.5, "texto": "En 2026 subimos 1.000.000 de vistas: +37% en 3 días.", "suelo": "inverso", "resalta": "1.000.000"}, {"pieza": "voz", "dura": 2.3, "texto": "«Ángel» pidió quince subtítulos… ¡ÚLTIMA VEZ!", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Primero el gancho", "suelo": "base"}, {"pieza": "voz", "dura": 1.7, "texto": "Luego la prueba", "suelo": "inverso", "entra": "barrido"}, {"pieza": "voz", "dura": 1.1, "texto": "Ya", "suelo": "lleno", "entra": "circulo"}, {"pieza": "voz", "dura": 2.3, "texto": "Al final pides que comenten", "suelo": "base", "entra": "empuje"}, {"pieza": "voz", "dura": 2.0, "texto": "Corta en la voz", "suelo": "inverso", "entra": "persiana"}, {"pieza": "voz", "dura": 1.7, "texto": "Sin relleno nunca", "suelo": "lleno", "entra": "acerca", "resalta": "relleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 4.7, "texto": "No es lo que dices, es lo que haces con la cámara cada día", "suelo": "base", "resalta": "lo que haces"}, {"pieza": "voz", "dura": 2.6, "texto": "Corta, corta, corta y vuelve a cortar", "suelo": "inverso", "resalta": "cortar"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Ritmo", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Corta ya", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Deja de grabar", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "resalta": "nadie nota"}, {"pieza": "voz", "dura": 2.3, "texto": "La gente no lee, primero mira", "suelo": "inverso", "resalta": "mira"}, {"pieza": "voz", "dura": 2.0, "texto": "Ritmo antes que efectos bonitos", "suelo": "lleno", "resalta": "Ritmo"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "base"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "inverso"}, {"pieza": "voz", "dura": 5.9, "texto": "Si tu video no engancha en los primeros tres segundos la gente sigue de largo y no vuelve", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "La hiperpersonalización automatizada transforma extraordinariamente cualquier microaprendizaje", "suelo": "base"}, {"pieza": "voz", "dura": 1.1, "texto": "Otorrinolaringológicamente impresionante", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.1, "texto": "Es electroencefalografista", "suelo": "lleno", "resalta": "electroencefalografista"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "¿Cómo está tu edición, señor Núñez? ¡Pésima!", "suelo": "base"}, {"pieza": "voz", "dura": 3.5, "texto": "En 2026 subimos 1.000.000 de vistas: +37% en 3 días.", "suelo": "inverso", "resalta": "1.000.000"}, {"pieza": "voz", "dura": 2.3, "texto": "«Ángel» pidió quince subtítulos… ¡ÚLTIMA VEZ!", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Primero el gancho", "suelo": "base"}, {"pieza": "voz", "dura": 1.7, "texto": "Luego la prueba", "suelo": "inverso", "entra": "barrido"}, {"pieza": "voz", "dura": 1.1, "texto": "Ya", "suelo": "lleno", "entra": "circulo"}, {"pieza": "voz", "dura": 2.3, "texto": "Al final pides que comenten", "suelo": "base", "entra": "empuje"}, {"pieza": "voz", "dura": 2.0, "texto": "Corta en la voz", "suelo": "inverso", "entra": "persiana"}, {"pieza": "voz", "dura": 1.7, "texto": "Sin relleno nunca", "suelo": "lleno", "entra": "acerca", "resalta": "relleno"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 4.7, "texto": "No es lo que dices, es lo que haces con la cámara cada día", "suelo": "base", "resalta": "lo que haces"}, {"pieza": "voz", "dura": 2.6, "texto": "Corta, corta, corta y vuelve a cortar", "suelo": "inverso", "resalta": "cortar"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "base"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "inverso"}, {"pieza": "voz", "dura": 1.4, "texto": "Y extraordinariamente", "suelo": "lleno"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.8, "texto": "Tienes un segundo"}, {"pieza": "voz", "dura": 2.0, "texto": "Cada palabra cae cuando suena", "suelo": "base", "subtitulo": "tiras"}, {"pieza": "voz", "dura": 2.3, "texto": "Y esta usa el del plan", "suelo": "base"}], "subtitulo": "ovalo"}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.3, "texto": "Sin pedir nada sigue la caja", "suelo": "base", "resalta": "caja"}]}
+mal|no existe el subtítulo «karaoke»|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base"}], "subtitulo": "karaoke"}
+mal|no existe el subtítulo «karaoke»|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base", "subtitulo": "karaoke"}]}
+mal|no existe el subtítulo «pastilla»|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base", "subtitulo": "pastilla"}]}
+mal|no existe el subtítulo «contorno»|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base", "subtitulo": "contorno"}]}
+mal|«golpe» no usa subtitulo|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "Hola a todos", "subtitulo": "limpio"}]}
+mal|«cita» no usa subtitulo|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.0, "texto": "Hola a todos", "subtitulo": "caja"}]}
+mal|nadie usa la clave «subtitulos»|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base"}], "subtitulos": "limpio"}
+mal|«futuro» no está en la escena|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base", "resalta": "futuro", "subtitulo": "limpio"}]}
+mal|sus 8 palabras piden|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "subtitulo": "limpio"}]}
+mal|«futuro» no está en la escena|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base", "resalta": "futuro", "subtitulo": "gigante"}]}
+mal|sus 8 palabras piden|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "subtitulo": "gigante"}]}
+mal|«futuro» no está en la escena|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "suelo": "base", "resalta": "futuro", "subtitulo": "ovalo"}]}
+mal|sus 8 palabras piden|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "El mejor corte es el que nadie nota", "suelo": "base", "subtitulo": "ovalo"}]}
+mal|el mínimo es 40|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Supercalifragilisticoespialidosamenteextraordinariamenteimpresionante", "suelo": "base", "subtitulo": "caja"}]}
+mal|el mínimo es 40|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Supercalifragilisticoespialidosamenteextraordinariamenteimpresionante", "suelo": "base", "subtitulo": "limpio"}]}
+mal|el mínimo es 40|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Supercalifragilisticoespialidosamenteextraordinariamenteimpresionante", "suelo": "base", "subtitulo": "gigante"}]}
+mal|el mínimo es 40|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Supercalifragilisticoespialidosamenteextraordinariamenteimpresionante", "suelo": "base", "subtitulo": "editorial"}]}
+mal|el mínimo es 40|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Supercalifragilisticoespialidosamenteextraordinariamenteimpresionante", "suelo": "base", "subtitulo": "ovalo"}]}
+mal|el mínimo es 40|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Supercalifragilisticoespialidosamenteextraordinariamenteimpresionante", "suelo": "base", "subtitulo": "tiras"}]}
+# Subtítulos, entradas hostiles: todo resaltado, solo signos, letras sueltas, eñes y una resalta repetida
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "sonido": "piedra-rota"}]}
+# Grabaciones debajo de la voz. tools/casos.sh fabrica /tmp/toma.mp4 (3 s), una cortada a medias y usa este archivo como «no es un video»
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.5, "texto": "Esto lo dice una persona", "toma": "/tmp/toma.mp4"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Esto lo dice una persona", "toma": "/tmp/toma.mp4", "desde": 1.0}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.5, "texto": "Primero digo esto", "toma": "/tmp/toma.mp4", "desde": 1.5}, {"pieza": "voz", "dura": 1.2, "texto": "y luego esto otro", "toma": "/tmp/toma.mp4", "desde": 0}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.0, "texto": "Una", "toma": "/tmp/toma.mp4"}, {"pieza": "voz", "dura": 1.0, "texto": "detrás", "toma": "/tmp/toma.mp4", "desde": 1.0}, {"pieza": "voz", "dura": 1.0, "texto": "de otra", "toma": "/tmp/toma.mp4", "desde": 2.0}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Oye, te dejo una lista de pan con un huevo y", "toma": "/tmp/toma.mp4"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Cada corte cae donde la voz descansa", "toma": "/tmp/toma.mp4", "resalta": "voz"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Cada corte cae donde la voz descansa", "toma": "/tmp/toma.mp4", "resalta": "voz"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Cada corte cae donde la voz descansa", "toma": "/tmp/toma.mp4", "resalta": "voz"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Cada corte cae donde la voz descansa", "toma": "/tmp/toma.mp4", "resalta": "voz"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Cada corte cae donde la voz descansa", "toma": "/tmp/toma.mp4", "resalta": "voz"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "escenas": [{"pieza": "voz", "dura": 2.9, "texto": "Cada corte cae donde la voz descansa", "toma": "/tmp/toma.mp4", "resalta": "voz"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Mira esto"}, {"pieza": "voz", "dura": 2.5, "texto": "Esto lo dice ella", "toma": "/tmp/toma.mp4", "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Mira esto"}, {"pieza": "voz", "dura": 2.5, "texto": "Esto lo dice ella", "toma": "/tmp/toma.mp4", "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Mira esto"}, {"pieza": "voz", "dura": 2.5, "texto": "Esto lo dice ella", "toma": "/tmp/toma.mp4", "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Mira esto"}, {"pieza": "voz", "dura": 2.5, "texto": "Esto lo dice ella", "toma": "/tmp/toma.mp4", "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Mira esto"}, {"pieza": "voz", "dura": 2.5, "texto": "Esto lo dice ella", "toma": "/tmp/toma.mp4", "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "sonido": "no", "escenas": [{"pieza": "voz", "dura": 2.5, "texto": "Esto lo dice una persona", "toma": "/tmp/toma.mp4"}]}
+mal|no existe el archivo|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "/tmp/no-esta.mp4"}]}
+mal|no se puede leer el archivo|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "/tmp"}]}
+mal|no es un MP4 o MOV|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "planes/casos.txt"}]}
+mal|está cortado|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "/tmp/cortada.mp4"}]}
+mal|la grabación dura 3,0 s|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "/tmp/toma.mp4", "desde": 2.0}]}
+mal|la grabación dura 3,0 s|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "/tmp/toma.mp4", "desde": 1000000000}]}
+mal|la grabación dura 3,0 s|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Hola a todos", "toma": "/tmp/toma.mp4"}]}
+mal|desde tiene que ser 0 o más|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "/tmp/toma.mp4", "desde": -0.5}]}
+mal|«golpe» tapa la grabación|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "Hola a todos", "toma": "/tmp/toma.mp4", "mira": 0.4}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.2, "texto": "y luego esto otro", "toma": "/tmp/toma.mp4"}, {"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "toma": "/tmp/toma.mp4", "desde": 1.2}]}
+mal|aquí desde no hace nada|{"estilo": "cobalto", "escenas": [{"pieza": "cita", "dura": 2.0, "texto": "Hola a todos", "desde": 1.0}]}
+mal|aquí desde no hace nada|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "desde": 1.0}]}
+mal|el suelo no se ve debajo de una toma|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "toma": "/tmp/toma.mp4", "suelo": "inverso"}]}
+mal|sus 11 palabras piden|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.2, "texto": "Oye, te dejo una lista de pan con un huevo y", "toma": "/tmp/toma.mp4"}]}
+mal|nadie usa la clave «tomas»|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Hola a todos", "tomas": "/tmp/toma.mp4"}]}
+# Subtítulos con la hora real de cada palabra, y abajo
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "caja", "lugar": "centro", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 3.6, "desde": 3.0, "resalta": "3 segundos", "subtitulo": "caja", "lugar": "abajo"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/cifras.json", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.2}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "limpio", "lugar": "centro", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 3.6, "desde": 3.0, "resalta": "3 segundos", "subtitulo": "limpio", "lugar": "abajo"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/cifras.json", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.2}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "gigante", "lugar": "centro", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 3.6, "desde": 3.0, "resalta": "3 segundos", "subtitulo": "gigante", "lugar": "abajo"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/cifras.json", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.2}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "editorial", "lugar": "centro", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 3.6, "desde": 3.0, "resalta": "3 segundos", "subtitulo": "editorial", "lugar": "abajo"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/cifras.json", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.2}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "ovalo", "lugar": "centro", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 3.6, "desde": 3.0, "resalta": "3 segundos", "subtitulo": "ovalo", "lugar": "abajo"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/cifras.json", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.2}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "tiras", "lugar": "centro", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 9.0}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 3.6, "desde": 3.0, "resalta": "3 segundos", "subtitulo": "tiras", "lugar": "abajo"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/cifras.json", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.2}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.4}, {"pieza": "voz", "dura": 3.8, "desde": 2.8, "entra": "barrido"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.4}, {"pieza": "voz", "dura": 3.8, "desde": 2.8, "entra": "circulo"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.4}, {"pieza": "voz", "dura": 3.8, "desde": 2.8, "entra": "empuje"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.4}, {"pieza": "voz", "dura": 3.8, "desde": 2.8, "entra": "persiana"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.4}, {"pieza": "voz", "dura": 3.8, "desde": 2.8, "entra": "acerca"}]}
+bien|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "subtitulo": "tiras", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo"}, {"pieza": "voz", "dura": 2.4}]}
+# Abajo, con tiempos parejos y textos hostiles
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Internacionalización responsablemente", "resalta": "responsablemente"}]}
+bien|{"estilo": "cobalto", "subtitulo": "caja", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.0, "texto": "Ya"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Internacionalización responsablemente", "resalta": "responsablemente"}]}
+bien|{"estilo": "cobalto", "subtitulo": "limpio", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.0, "texto": "Ya"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Internacionalización responsablemente", "resalta": "responsablemente"}]}
+bien|{"estilo": "cobalto", "subtitulo": "gigante", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.0, "texto": "Ya"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Internacionalización responsablemente", "resalta": "responsablemente"}]}
+bien|{"estilo": "cobalto", "subtitulo": "editorial", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.0, "texto": "Ya"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Internacionalización responsablemente", "resalta": "responsablemente"}]}
+bien|{"estilo": "cobalto", "subtitulo": "ovalo", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.0, "texto": "Ya"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 3.2, "texto": "Nadie nota un buen corte cuando el ritmo manda", "resalta": "Nadie nota un buen corte cuando el ritmo manda"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "... ¿? ¡!"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 4.1, "texto": "a b c d e f g h i j k l"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "corte corte corte corte corte corte corte", "resalta": "corte"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "ÑOÑO pingüino ÜBER añádele ¿Qué?", "resalta": "pingüino ÜBER"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Internacionalización responsablemente", "resalta": "responsablemente"}]}
+bien|{"estilo": "cobalto", "subtitulo": "tiras", "lugar": "abajo", "escenas": [{"pieza": "voz", "dura": 1.0, "texto": "Ya"}]}
+# Palabras: lo que se rechaza
+mal|no se pudo leer|{"estilo": "cobalto", "palabras": "planes/voz/no-existe.json", "escenas": [{"pieza": "voz", "dura": 3.0}]}
+mal|no se entiende|{"estilo": "cobalto", "palabras": "planes/voz/forma.json", "escenas": [{"pieza": "voz", "dura": 3.0}]}
+mal|no trae ninguna palabra|{"estilo": "cobalto", "palabras": "planes/voz/vacia.json", "escenas": [{"pieza": "voz", "dura": 3.0}]}
+mal|tiempos desordenados: «dos» empieza antes|{"estilo": "cobalto", "palabras": "planes/voz/orden.json", "escenas": [{"pieza": "voz", "dura": 3.0}]}
+mal|la fuente no tiene «☎»|{"estilo": "cobalto", "palabras": "planes/voz/signo.json", "escenas": [{"pieza": "voz", "dura": 2.0}]}
+mal|no empieza ninguna palabra entre 2,1 y 3,0 s|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 0.9, "desde": 2.1}]}
+mal|sobra el texto|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 3.0, "texto": "Hola a todos"}]}
+mal|«mundo» no está en la escena|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 2.4, "resalta": "mundo"}]}
+mal|desde tiene que ser 0 o más|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 2.4, "desde": -1.0}]}
+mal|aquí desde no hace nada|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.4, "desde": 1.0, "texto": "Hola a todos"}]}
+mal|aquí desde no hace nada|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "desde": 2.0}, {"pieza": "voz", "dura": 2.4}]}
+mal|no existe el lugar «arriba»|{"estilo": "cobalto", "lugar": "arriba", "escenas": [{"pieza": "voz", "dura": 2.4, "texto": "Hola a todos"}]}
+mal|no existe el lugar «arriba»|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.4, "texto": "Hola a todos", "lugar": "arriba"}]}
+mal|«golpe» no usa lugar|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 1.5, "texto": "Hola mundo", "lugar": "abajo"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.4, "texto": "Hola a todos", "horas": []}]}
+bien|{"estilo": "cobalto", "dichas": [], "escenas": [{"pieza": "voz", "dura": 2.4, "texto": "Hola a todos"}]}
+mal|no empieza ninguna palabra|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 2.4, "desde": 1e+30}]}
+mal|no empieza ninguna palabra|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 0.0}]}
+mal|no empieza ninguna palabra|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": -5.0, "desde": 3.0}]}
+mal|dura tiene que ir de 0,3 a 30 segundos|{"estilo": "cobalto", "palabras": "planes/voz/bien.json", "escenas": [{"pieza": "voz", "dura": 1e+30}]}
+mal|no se entiende|{"estilo": "cobalto", "palabras": "planes/casos.txt", "escenas": [{"pieza": "voz", "dura": 3.0}]}
+mal|no es un archivo de palabras|{"estilo": "cobalto", "palabras": "planes", "escenas": [{"pieza": "voz", "dura": 3.0}]}
+# Encuadre sobre una toma.
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "cerca": 1.35}]}
+mal|cerca va de 1,0|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "cerca": 1.36}]}
+mal|cerca va de 1,0|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "cerca": 0.5}]}
+mal|no hace nada|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.0, "texto": "Una frase de prueba", "cerca": 1.2}]}
+mal|no hace nada|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "Una frase", "cerca": 1.2}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "titulo": "Así se ahoga una planta"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "titulo": "Así se ahoga una planta", "lugar": "abajo"}]}
+mal|solo en una escena «voz» con toma|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "Hola a todos", "titulo": "Hola"}]}
+mal|hasta 8 palabras|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "titulo": "este título es demasiado largo para leerlo de una mirada"}]}
+mal|acórtalo o repítelo|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 1.4, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "titulo": "Así se ahoga una planta"}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "pasos", "dura": 3.0, "lineas": ["Toque", "Espere", "Riegue"], "cuando": [0.0, 0.8, 1.6]}]}
+mal|va uno por línea|{"estilo": "cobalto", "escenas": [{"pieza": "pasos", "dura": 3.0, "lineas": ["Toque", "Espere", "Riegue"], "cuando": [0.0, 0.8]}]}
+mal|la línea 3 entra|{"estilo": "cobalto", "escenas": [{"pieza": "pasos", "dura": 3.0, "lineas": ["Toque", "Espere", "Riegue"], "cuando": [0.0, 1.6, 0.8]}]}
+mal|cuando no hace nada en «golpe»|{"estilo": "cobalto", "escenas": [{"pieza": "golpe", "dura": 2.0, "texto": "Hola a todos", "cuando": [0.0]}]}
+bien|{"estilo": "cobalto", "escenas": [{"pieza": "versus", "dura": 3.4, "lineas": ["Regar cada lunes", "Tocar la tierra"], "resalta": "Tocar la tierra", "cuando": [0.0, 1.0]}]}
+mal|con título el subtítulo va abajo|{"estilo": "cobalto", "escenas": [{"pieza": "voz", "dura": 2.6, "texto": "Una frase de prueba", "toma": "/tmp/toma.mp4", "titulo": "Así se ahoga una planta", "lugar": "centro"}]}

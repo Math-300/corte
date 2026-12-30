@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mesa de edición</title>
+<style>
+html,body{margin:0;height:100%;background:#1e2022;overflow:hidden}
+#surface{position:relative;width:100vw;height:100vh;touch-action:none}
+#surface canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#back{z-index:0}#huecos{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}#huecos canvas{position:absolute}
+#labels{z-index:1}#access{position:absolute;inset:0;z-index:3}#overlay{z-index:4}#overlay-labels{z-index:5}#access-overlay{z-index:6}
+#access input,#access-overlay input{font-family:Mesa,system-ui,sans-serif!important}
+#surface input::placeholder{color:#b4b9bd;opacity:1}
+#error{position:fixed;inset:auto 16px 16px;z-index:9;color:#ff8a70;font:14px/1.5 system-ui;white-space:pre-wrap}
+</style>
+<div id="huecos"></div>
+<div id="surface" data-capture-scroll="true"><canvas id="back"></canvas><canvas id="labels"></canvas><div id="access"></div></div>
+<div id="error" hidden></div><div id="status" hidden></div>
+<script>
+(async () => {
+  const espera = new Map()
+  let n = 0, abre2
+  const d = await new Promise(si => {
+    abre2 = si
+    addEventListener('message', ev => {
+      const m = ev.data
+      if (ev.source !== parent || !m || m.type !== 'corte') return
+      if (m.datos) return abre2(m.datos)
+      const e = espera.get(m.n)
+      if (!e) return
+      espera.delete(m.n)
+      m.mal === undefined ? e.si(m.t) : e.no(Error(m.mal))
+    })
+    parent.postMessage({ type: 'corte', listo: true }, '*')
+  })
+  const lleva = va => t => new Promise((si, no) => { espera.set(++n, { si, no }); parent.postMessage({ type: 'corte', n, va, t }, '*') })
+  const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+  const pide = window.fetch.bind(window)
+  window.fetch = (r, o) => { const n = String(r?.url ?? r).split('/').pop(), k = Object.keys(d.archivos).find(a => a.split('/').pop() === n); return k ? Promise.resolve(new Response(bytes(d.archivos[k]))) : pide(r, o) }
+  const letra = new FontFace('Mesa', bytes(d.letras[0]), { weight: '200 800' })
+  document.fonts.add(await letra.load())
+  const urls = {}
+  for (const n of d.orden) urls[n] = URL.createObjectURL(new Blob([d.js[n].replace(/from '\.\/(\w+)\.js'/g, (_, m) => `from '${urls[m]}'`)], { type: 'text/javascript' }))
+  const { engancha, estado } = await import(urls.puente)
+  const abre = WebAssembly.instantiate
+  WebAssembly.instantiate = async (b, i) => { const r = await abre.call(WebAssembly, b, i); return { module: r.module, instance: { exports: engancha(r.instance.exports, d.letras.map(bytes), true) } } }
+  window.panel = estado
+  await import(urls.host)
+  const nota = document.getElementById('error')
+  const { enchufa } = await import(urls.puente)
+  enchufa(lleva('mesa'), async id => parent.postMessage({ type: 'corte', baja: id }, '*'), t => { nota.hidden = !t; nota.textContent = t }, lleva('segundos'))
+})().catch(x => { const e = document.getElementById('error'); e.hidden = false; e.textContent = x.stack ?? String(x) })
+</script></html>

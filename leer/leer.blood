@@ -1,0 +1,85 @@
+/// Lo que `mirar` y `app` comparten para abrir grabaciones: darle a cada decodificador su cabecera y sus cuadros.
+namespace leer
+
+/// Por qué no se puede leer una grabación, dicho para quien la pidió.
+pub struct Mal { pub que: str }
+
+/// Dónde empieza y termina cada trozo de la caja `hvcC`.
+priv fn trozos(cab: [u8]) -> Vec<(u64, u64)> fails { Mal } {
+    let roto = Mal { que: "la cabecera del video está dañada" }
+    let out: Vec<(u64, u64)> = []
+    if cab.len() < 23 || cab[21] & 3 != 3 { fail roto }
+    let i = 23u64
+    for _ in 0..cab[22].to_u64() {
+        if i + 3 > cab.len() { fail roto }
+        let n = cab[i + 1].to_u64() << 8 | cab[i + 2].to_u64()
+        i += 3
+        for _ in 0..n {
+            if i + 2 > cab.len() { fail roto }
+            let largo = cab[i].to_u64() << 8 | cab[i + 1].to_u64()
+            if i + 2 + largo > cab.len() { fail roto }
+            out.push((i + 2, i + 2 + largo))
+            i += 2 + largo
+        }
+    }
+    out
+}
+
+/// Le da al lector HEVC lo que dice la caja `hvcC`.
+pub fn configura_hevc(mut d: hevcdec.Decoder, cab: [u8]) needs { std.tasks.Tasks } fails { Mal } {
+    for (a, z) in trozos(cab)? { try { d.unit(cab[a..z], 0)? } catch { hevcdec.Error { reason } => fail Mal { que: "HEVC: $reason" } } }
+}
+
+/// La curva HDR de un HEVC: 18 (HLG), 16 (PQ) o 0 si es SDR. Lo que no se sabe leer se dice aquí, sin decodificar nada.
+/// `transfer` y `matrix` son los del archivo; si no los trae, valen los del video.
+pub fn curva_hevc(cab: [u8], transfer: u32, matrix: u32, dolby_solo: bool) -> u32 fails { Mal } {
+    if dolby_solo { fail Mal { que: "es Dolby Vision perfil 5, que solo se ve bien en un aparato Dolby: expórtala en SDR" } }
+    let ts = trozos(cab)?
+    if cab[16] & 3 != 1 { fail Mal { que: "guarda el color en 4:2:2 o 4:4:4, de cámara profesional: expórtala en HEVC o H.264 4:2:0" } }
+    let (luz, color) = (cab[17] & 7, cab[18] & 7)
+    if luz > 2 || color != luz { fail Mal { que: "viene en ${luz + 8} bits y solo se leen de 8 a 10: expórtala en HEVC de 10 bits o en SDR" } }
+    let (t, m) = (transfer, matrix)
+    for (a, z) in ts {
+        let dice = try { hevcdec.look(cab[a..z])? } catch { hevcdec.Error { reason } => fail Mal { que: "HEVC: $reason" } }
+        if dice is .Some(x) {
+            if t == 0 || t == 2 { t = x.transfer }
+            if m == 0 || m == 2 { m = x.matrix }
+        }
+    }
+    if t != 16 && t != 18 { return 0 }
+    // Sin matriz declarada, un HDR es BT.2020: ninguna otra se usa.
+    if m != 9 && m != 0 && m != 2 { fail Mal { que: "está en HDR con un color que no es BT.2020 (matriz $m): expórtala en SDR" } }
+    t
+}
+
+/// Un cuadro HEVC: trozos con su largo delante, en 4 bytes. `k` vuelve con la imagen que salga de él.
+pub fn cuadro_hevc(mut d: hevcdec.Decoder, data: [u8], k: u64) needs { std.tasks.Tasks } fails { Mal } {
+    let (a, z) = (0u64, data.len())
+    while a + 4 <= z {
+        let largo = data[a].to_u64() << 24 | data[a + 1].to_u64() << 16 | data[a + 2].to_u64() << 8 | data[a + 3].to_u64()
+        if a + 4 + largo > z { fail Mal { que: "el cuadro $k está cortado" } }
+        try { d.unit(data[a + 4..a + 4 + largo], k)? } catch { hevcdec.Error { reason } => fail Mal { que: "HEVC, cuadro $k: $reason" } }
+        a += 4 + largo
+    }
+}
+
+/// Lo que el lector de H.264 no sabe leer, dicho antes de decodificar.
+pub fn revisa_h264(cab: [u8]) fails { Mal } {
+    if cab.len() > 1 && (cab[1] == 110 || cab[1] == 122 || cab[1] == 244) { fail Mal { que: "es H.264 de 10 bits o 4:2:2, de cámara profesional: expórtala en HEVC de 10 bits o en H.264 normal" } }
+}
+
+/// Le da al lector lo que dice la caja `avcC`: las medidas y los ajustes del video.
+pub fn configura(mut d: h264.Decoder, c: [u8]) fails { Mal } {
+    let roto = Mal { que: "la cabecera del video está dañada" }
+    if c.len() < 9 || c[5] & 31 == 0 { fail roto }
+    revisa_h264(c)?
+    if c[4] & 3 != 3 { fail Mal { que: "los cuadros no llevan su largo en 4 bytes" } }
+    let largo = c[6].to_u64() << 8 | c[7].to_u64()
+    let i = 8 + largo
+    // ponytail: se usa el primer juego de cada uno; los demás solo aparecen en archivos pegados sin recodificar.
+    for _ in 1..(c[5] & 31).to_u64() { if i + 2 > c.len() { fail roto }; i += 2 + (c[i].to_u64() << 8 | c[i + 1].to_u64()) }
+    if i + 3 > c.len() || c[i] == 0 { fail roto }
+    let otro = c[i + 1].to_u64() << 8 | c[i + 2].to_u64()
+    if i + 3 + otro > c.len() { fail roto }
+    try { d.configure(c[8..8 + largo], c[i + 3..i + 3 + otro])? } catch { _ => fail roto }
+}

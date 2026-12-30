@@ -1,0 +1,86 @@
+/// Grabaciones de 9 y 10 bits y en HDR. Los dos videos de `pruebas/` son degradados con grano, de 64x64 y seis cuadros.
+namespace corte
+
+priv fn de_pruebas(cual: str) -> str needs { std.sys.Fs } { if std.sys.Fs.exists("app/pruebas/$cual") ?? false { "app/pruebas/$cual" } else { "../app/pruebas/$cual" } }
+
+/// La suma de cada cuadro, en el orden en que se ven y sin pasar nada a 8 bits.
+priv fn sumas_de(c: Cinta) -> Vec<u32> needs { std.sys.Fs, std.tasks.Tasks } fails { leer.Mal, std.sys.IoError, hevcdec.Error } {
+    let d = hevcdec.Decoder.new()
+    leer.configura_hevc(mut d, c.cabeza)?
+    let todo = std.sys.Fs.read(c.ruta)?
+    let out: Vec<u32> = Vec.filled<u32>(c.cuadros.len(), 0)
+    for i in 0..c.cuadros.len() {
+        let m = c.cuadros[i]
+        leer.cuadro_hevc(mut d, todo.view_of()[m.offset..m.offset + m.size.to_u64()], i)?
+        suma(mut d, c, mut out)
+    }
+    // Un trozo 62: la metadata de Dolby Vision que un iPhone mete en cada cuadro. Se pasa por alto.
+    d.unit([124u8, 1, 25, 8, 9], 0)?
+    d.finish()?
+    suma(mut d, c, mut out)
+    out
+}
+priv fn suma(mut d: hevcdec.Decoder, c: Cinta, mut out: Vec<u32>) {
+    while d.take() is .Some(p) {
+        let b: Vec<u8> = []
+        p.write(mut b)
+        out[c.puesto[p.tag]] = std.hash.crc32(b)
+        d.reuse(move p)
+    }
+}
+test "HEVC de 10 y de 9 bits: cada cuadro igual al de FFmpeg" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        // De `ffmpeg -f framehash -hash crc32`.
+        let diez = Cinta.abre(de_pruebas("hlg.mp4"))
+        assert diez.falla == ""
+        assert sumas_de(diez)? == [0x54cfaaf6u32, 0x7e6c9943, 0x2f884187, 0x336a804d, 0x2adb3fa0, 0xccade6c3]
+        let nueve = Cinta.abre(de_pruebas("nueve.mp4"))
+        assert nueve.falla == "" && nueve.tonos is .None
+        assert sumas_de(nueve)? == [0xc95f0622u32, 0x491d0f82, 0x67766ba4, 0x89959d8b, 0xe4399e02, 0x5e6bfe3f]
+    }
+}
+test "una toma HDR se abre y guarda sus 10 bits; lo que no se sabe leer se rechaza al abrir y dice qué hacer" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let ruta = de_pruebas("hlg.mp4")
+        let c = Cinta.abre(ruta)
+        assert c.tonos is .Some(_)
+        let r = rollo_en(c, 0, 0)?
+        for k in 0..6u64 {
+            let q = r.trae(c, k)?
+            assert r.espera[q].bits == 10 && r.espera[q].hondos.len() == 64 * 64 * 3 / 2 && r.espera[q].planos.len() == 0
+        }
+        let dir = std.test.TempDir.with_prefix("hdr")?
+        defer std.test.TempDir.close_quiet(move dir)
+        let otra = dir.join("a.mp4")?
+        let sano = std.sys.Fs.read(ruta)?
+        let (color, cab) = (nombre_en(sano, 0x636F6C72), nombre_en(sano, 0x68766343))
+        // El código de la curva va 10 bytes después del nombre `colr`; el de la matriz, 12. Sin curva en el archivo vale la del video.
+        for (sitio, valor, dice, hdr) in [
+            (color + 11, 16u8, "", true),
+            (color + 11, 2, "", true),
+            (color + 11, 1, "", false),
+            (color + 13, 14, "no es BT.2020", false),
+            (cab + 4 + 16, 0xfe, "4:2:2", false),
+            (cab + 4 + 17, 0xfc, "12 bits", false),
+        ] {
+            let b = sano.clone()
+            b[sitio] = valor
+            std.sys.Fs.write(otra, b)?
+            let x = Cinta.abre(otra)
+            if dice.len() == 0 { assert x.falla == "" } else { assert x.falla.contains(dice) && x.falla.contains("expórtala") }
+            assert x.tonos.is_some() == hdr
+        }
+        // La caja `pasp` con el nombre de la de Dolby Vision: «compatible con nada», que es lo que dice un perfil 5.
+        let b = sano.clone()
+        let p = nombre_en(b, 0x70617370)
+        for i in 0..4u64 { b[p + i] = [100u8, 118, 99, 67][i] }
+        std.sys.Fs.write(otra, b)?
+        assert Cinta.abre(otra).falla.contains("Dolby Vision perfil 5")
+    }
+}
+/// Dónde está el nombre de una caja.
+priv fn nombre_en(b: [u8], nombre: u64) -> u64 {
+    let i: u64 = 0
+    while grande(b, i, 4) != nombre { i += 1 }
+    i
+}

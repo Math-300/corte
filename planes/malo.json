@@ -1,0 +1,13 @@
+{
+  "estilo": "cobalto",
+  "escenas": [
+    { "pieza": "golpe", "dura": 3.4, "texto": "Demasiado lento" },
+    { "pieza": "apilado", "dura": 0.9, "lineas": ["Esto no lo", "alcanza a leer", "nadie"] },
+    { "pieza": "explosion", "dura": 1.0, "texto": "no existe" },
+    { "pieza": "cifra", "dura": 2.0, "datos": [{ "nombre": "uno", "valor": 1 }], "entra": "circulo" },
+    { "pieza": "cifra", "dura": 2.0, "datos": [{ "nombre": "dos", "valor": 2 }], "entra": "empuje" },
+    { "pieza": "cifra", "dura": 7.0, "datos": [{ "nombre": "tres", "valor": 3 }], "entra": "acerca" },
+    { "pieza": "lista", "dura": 5.0, "lineas": ["Electroencefalografistas profesionales"] },
+    { "pieza": "barras", "dura": 6.0, "texto": "Etiquetas", "datos": [{ "nombre": "Administración", "valor": 1 }, { "nombre": "Comunicación", "valor": 2 }, { "nombre": "Contabilidad", "valor": 3 }, { "nombre": "Ventas", "valor": 4 }, { "nombre": "Soporte", "valor": 5 }, { "nombre": "Legal", "valor": 6 }] }
+  ]
+}

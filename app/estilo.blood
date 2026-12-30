@@ -1,0 +1,117 @@
+/// Un estilo es un conjunto cerrado: letra, colores y carácter del movimiento. Las piezas no eligen nada de eso: lo piden aquí.
+namespace corte
+
+/// Fuentes, en el orden en que las abre `Lienzo.abrir`.
+pub const GROTESCA: u64 = 0
+pub const SERIFA: u64 = 1
+
+@derive(Copy)
+pub struct Tipo { pub fuente: u64, pub grosor: f32, pub ancho: f32, pub junta: f32 }
+
+/// Un suelo y lo que se lee encima. `sobre` es lo que se lee encima del acento.
+@derive(Copy)
+pub struct Tonos { pub suelo: kilat.gfx.Color, pub tinta: kilat.gfx.Color, pub acento: kilat.gfx.Color, pub sobre: kilat.gfx.Color }
+
+/// `hz` y `freno` son el resorte de todo lo que se mueve: un estilo no mezcla rebote con seriedad.
+@derive(Copy)
+pub struct Estilo { pub titular: Tipo, pub texto: Tipo, pub hz: f32, pub freno: f32, pub radio: f32, pub base: Tonos, pub inverso: Tonos, pub lleno: Tonos }
+
+pub fn estilos() -> Vec<str> { ["imprenta", "cobalto", "ciruela", "menta", "revista"] }
+pub fn suelos() -> Vec<str> { ["base", "inverso", "lleno"] }
+
+priv fn hex(n: u32) -> kilat.gfx.Color {
+    kilat.gfx.Color { r: (n / 65536).to_f32() / 255.0, g: (n / 256 % 256).to_f32() / 255.0, b: (n % 256).to_f32() / 255.0, a: 1.0 }
+}
+priv fn tonos(suelo: u32, tinta: u32, acento: u32, sobre: u32) -> Tonos { Tonos { suelo: hex(suelo), tinta: hex(tinta), acento: hex(acento), sobre: hex(sobre) } }
+
+pub fn estilo(nombre: str) -> Option<Estilo> {
+    let texto = Tipo { fuente: GROTESCA, grosor: 600.0, ancho: 94.0, junta: -0.008 }
+    if nombre == "imprenta" {
+        return .Some(Estilo {
+            titular: Tipo { fuente: GROTESCA, grosor: 800.0, ancho: 78.0, junta: -0.016 }, texto, hz: 2.0, freno: 0.82, radio: 0.0
+            base: tonos(0xECEBE6, 0x15120F, 0xD42A19, 0xFFFFFF), inverso: tonos(0x15120F, 0xECEBE6, 0xFF6048, 0x15120F), lleno: tonos(0xD42A19, 0xFFFFFF, 0x15120F, 0xFFFFFF)
+        })
+    }
+    if nombre == "cobalto" {
+        return .Some(Estilo {
+            titular: Tipo { fuente: GROTESCA, grosor: 700.0, ancho: 100.0, junta: -0.026 }, texto, hz: 1.9, freno: 0.6, radio: 36.0
+            base: tonos(0x1A2BD8, 0xFFFFFF, 0xFFD02E, 0x12145A), inverso: tonos(0xF1F3FF, 0x12145A, 0x1A2BD8, 0xFFFFFF), lleno: tonos(0xFFD02E, 0x12145A, 0x1A2BD8, 0xFFFFFF)
+        })
+    }
+    if nombre == "ciruela" {
+        return .Some(Estilo {
+            titular: Tipo { fuente: GROTESCA, grosor: 800.0, ancho: 88.0, junta: -0.018 }, texto, hz: 1.7, freno: 0.55, radio: 56.0
+            base: tonos(0x2B0B33, 0xFFE9F3, 0xFF86B8, 0x2B0B33), inverso: tonos(0xFFE3EF, 0x2B0B33, 0xB3126A, 0xFFFFFF), lleno: tonos(0xFF86B8, 0x2B0B33, 0x7A0A4E, 0xFFE9F3)
+        })
+    }
+    if nombre == "menta" {
+        return .Some(Estilo {
+            titular: Tipo { fuente: GROTESCA, grosor: 600.0, ancho: 90.0, junta: -0.024 }, texto, hz: 1.8, freno: 0.7, radio: 28.0
+            base: tonos(0xBDEBD2, 0x08281F, 0xB92F15, 0xFFFFFF), inverso: tonos(0x08281F, 0xD9F7E7, 0xFF8A5C, 0x08281F), lleno: tonos(0xB92F15, 0xFFFFFF, 0xFFD9A0, 0x08281F)
+        })
+    }
+    if nombre == "revista" {
+        return .Some(Estilo {
+            titular: Tipo { fuente: SERIFA, grosor: 400.0, ancho: 100.0, junta: -0.015 }, texto, hz: 1.4, freno: 0.92, radio: 8.0
+            base: tonos(0xE9E6F5, 0x1B1740, 0x5B3DF0, 0xFFFFFF), inverso: tonos(0x1B1740, 0xF1EEFF, 0xB9A8FF, 0x1B1740), lleno: tonos(0x5B3DF0, 0xFFFFFF, 0xFFD7F0, 0x1B1740)
+        })
+    }
+    .None
+}
+
+pub fn Estilo.en(e: Estilo, suelo: str) -> Option<Tonos> {
+    if suelo == "base" { return .Some(e.base) }
+    if suelo == "inverso" { return .Some(e.inverso) }
+    if suelo == "lleno" { return .Some(e.lleno) }
+    .None
+}
+pub fn gris(k: f32) -> kilat.gfx.Color { kilat.gfx.Color { r: k, g: k, b: k, a: 1.0 } }
+/// Con qué se escribe encima de una grabación, y lo oscuro que tiene que ser el velo para que se lea hasta sobre una camiseta blanca.
+/// Los tonos son los del suelo más oscuro del estilo: letra clara.
+pub fn Estilo.sobre_toma(e: Estilo) -> (Tonos, f32) {
+    let c = e.base
+    for t in [e.inverso, e.lleno] { if luz(t.suelo) < luz(c.suelo) { c = t } }
+    let velo: f32 = 0.5
+    while velo < 0.9 && (contraste(c.tinta, gris(1.0 - velo)) < 4.6 || contraste(c.acento, gris(1.0 - velo)) < 3.1) { velo += 0.01 }
+    (c, velo)
+}
+/// La llegada propia del estilo: 0 antes de empezar, 1 al quedar quieto.
+pub fn Estilo.llega(e: Estilo, t: f32) -> f32 { resorte(t, e.hz, e.freno) }
+
+/// El titular llega angosto y se abre a su ancho.
+pub fn Tipo.abre(t: Tipo, k: f32) -> Tipo { Tipo { fuente: t.fuente, grosor: t.grosor, ancho: mezcla(75.0, t.ancho, std.num.clamp(k, 0.0, 1.0)), junta: t.junta } }
+
+pub fn tenue(c: kilat.gfx.Color, a: f32) -> kilat.gfx.Color { kilat.gfx.Color { r: c.r, g: c.g, b: c.b, a: c.a * std.num.clamp(a, 0.0, 1.0) } }
+pub fn mezcla_color(a: kilat.gfx.Color, b: kilat.gfx.Color, k: f32) -> kilat.gfx.Color { kilat.gfx.Color { r: mezcla(a.r, b.r, k), g: mezcla(a.g, b.g, k), b: mezcla(a.b, b.b, k), a: 1.0 } }
+
+priv fn lineal(x: f32) -> f32 { if x <= 0.04045 { x / 12.92 } else { std.f32.pow((x + 0.055) / 1.055, 2.4) } }
+priv fn luz(c: kilat.gfx.Color) -> f32 { 0.2126 * lineal(c.r) + 0.7152 * lineal(c.g) + 0.0722 * lineal(c.b) }
+/// Contraste de WCAG, de 1 a 21.
+pub fn contraste(a: kilat.gfx.Color, b: kilat.gfx.Color) -> f32 {
+    let (x, y) = (luz(a), luz(b))
+    (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
+}
+
+test "todo estilo se lee en sus tres suelos" {
+    for n in estilos() {
+        let .Some(e) = estilo(n) else { assert false; return }
+        for s in suelos() {
+            let .Some(c) = e.en(s) else { assert false; return }
+            assert contraste(c.tinta, c.suelo) >= 4.5
+            assert contraste(c.acento, c.suelo) >= 3.0
+            assert contraste(c.sobre, c.acento) >= 4.5
+        }
+    }
+}
+test "encima de una grabación todo estilo escribe claro y se lee sobre blanco" {
+    for n in estilos() {
+        let .Some(e) = estilo(n) else { assert false; return }
+        let (c, velo) = e.sobre_toma()
+        assert luz(c.tinta) > 0.7 && velo >= 0.5 && velo < 0.75
+        assert contraste(c.tinta, gris(1.0 - velo)) >= 4.5 && contraste(c.acento, gris(1.0 - velo)) >= 3.0
+    }
+}
+test "negro sobre blanco es 21" {
+    let k = contraste(hex(0), hex(0xFFFFFF))
+    assert k > 20.9 && k < 21.1
+}

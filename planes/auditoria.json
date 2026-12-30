@@ -1,0 +1,12 @@
+{"estilo": "cobalto", "escenas": [
+  {"pieza": "golpe", "dura": 0.8, "texto": "Hola"},
+  {"pieza": "golpe", "dura": 2.4, "texto": "Nunca pagues por algo gratis", "entra": "barrido", "suelo": "inverso"},
+  {"pieza": "cifra", "dura": 1.4, "datos": [{"nombre": "ventas", "valor": 27001000}]},
+  {"pieza": "cifra", "dura": 1.4, "datos": [{"nombre": "saldo", "valor": -5}], "suelo": "lleno"},
+  {"pieza": "cifra", "dura": 1.6, "datos": [{"nombre": "de grabación", "valor": 45, "unidad": "minutos"}]},
+  {"pieza": "apilado", "dura": 2.0, "lineas": ["¿Qué,", "Ángel?", "Índice"], "suelo": "inverso"},
+  {"pieza": "cita", "dura": 3.8, "texto": "El mejor corte es el que nadie nota.", "resalta": "nadie nota"},
+  {"pieza": "voz", "dura": 3.8, "texto": "Si no te entienden en tres segundos ya perdiste", "suelo": "inverso"},
+  {"pieza": "tacha", "dura": 2.6, "lineas": ["Grabar más", "Cortar mejor"], "entra": "persiana"},
+  {"pieza": "barras", "dura": 4.6, "texto": "Ventas por mes", "resalta": "May", "suelo": "lleno", "datos": [{"nombre": "Ene", "valor": 12040}, {"nombre": "Feb", "valor": 15300}, {"nombre": "Mar", "valor": 9800}, {"nombre": "Abr", "valor": 18250}, {"nombre": "May", "valor": 21400}]}
+]}

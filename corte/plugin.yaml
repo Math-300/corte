@@ -1,0 +1,28 @@
+name: corte
+version: 0.1.0
+description: "Mesa de edición de video para agentes: varios editores trabajan a la vez sobre una misma fila, la persona mira y corrige en vivo, y el MP4 sale sin navegador ni FFmpeg. Quita silencios y muletillas de una grabación, pone subtítulos con la hora real de cada palabra y 46 efectos de sonido. / Video editing desk for agents, in Spanish."
+author: MathAI
+manifest_version: 2
+api_version: 1
+homepage: https://github.com/Math-300/corte
+license: MIT
+requires_hermes: ">=1.1.0"
+tags: [video, editing, subtitles, reels, desktop]
+platforms: [linux]
+kind: standalone
+provides_tools:
+  - corte_catalogo
+  - corte_cuadro
+  - corte_escribe
+  - corte_mesa
+  - corte_mide
+  - corte_prepara
+provides_hooks: []
+requires_env: []
+optional_env: [DEEPGRAM_API_KEY]
+config_schema:
+  deepgram_api_key:
+    type: secret
+    env: DEEPGRAM_API_KEY
+    label: "Llave de Deepgram"
+    description: "Para pasar la voz de una grabación a palabras. A Deepgram solo se envía la voz, nunca la imagen. Sin ella funciona todo lo demás."

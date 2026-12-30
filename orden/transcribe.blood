@@ -1,0 +1,157 @@
+/// Manda la voz de una grabación a Deepgram y se queda con cada palabra y su hora. Es lo único del programa que sale a la red,
+/// y la imagen nunca sale: de un video se envía solo el sonido.
+namespace orden
+
+priv const DEEPGRAM: str = "https://api.deepgram.com"
+// `mip_opt_out`: sin él, Deepgram guarda el audio y lo usa para entrenar. Es la voz de una persona: va siempre.
+priv const ESCUCHA: str = "/v1/listen?model=nova-3&language=es&smart_format=true&punctuate=true&mip_opt_out=true"
+
+/// De la respuesta solo se lee esto; lo demás se ignora.
+@derive(std.Json)
+struct Oida { word: str = "", punctuated_word: str = "", start: f64, end: f64, confidence: f64 = 1.0 }
+@derive(std.Json)
+struct Version { words: Vec<Oida> = [] }
+@derive(std.Json)
+struct Canal { alternatives: Vec<Version> = [] }
+@derive(std.Json)
+struct Resultado { channels: Vec<Canal> = [] }
+@derive(std.Json)
+struct Respuesta { results: Resultado }
+@derive(std.Json)
+struct Rechazo { err_msg: str = "" }
+
+/// De la respuesta de Deepgram a nuestras palabras: milisegundos enteros y la palabra ya puntuada.
+pub fn de_respuesta(bytes: [u8]) -> Result<Vec<corte.Dicha>, str> {
+    let r = try { std.json.decode_bytes<Respuesta>(bytes)? } catch { _ => { return .Err("la respuesta de Deepgram no se entiende") } }
+    let out: Vec<corte.Dicha> = []
+    if r.results.channels.len() > 0 && r.results.channels[0].alternatives.len() > 0 {
+        for q in r.results.channels[0].alternatives[0].words {
+            out.push(corte.Dicha { t: if q.punctuated_word.len() > 0 { "${q.punctuated_word}" } else { "${q.word}" }, de: std.f64.round(q.start * 1000.0).to_u64(), a: std.f64.round(q.end * 1000.0).to_u64(), c: std.f64.round(q.confidence * 1000.0) / 1000.0 })
+        }
+    }
+    if out.len() == 0 { return .Err("Deepgram no oyó ninguna palabra") }
+    .Ok(out)
+}
+
+/// Lo que se envía: la voz y nada más. Lo que no abra como video no sale del equipo, tenga el nombre que tenga.
+fn la_voz(ruta: str) -> Result<Vec<u8>, str> needs { std.sys.Fs } {
+    let c = corte.Cinta.abre(ruta)
+    if c.falla.len() > 0 { return .Err("$ruta: ${c.falla}") }
+    if !c.con_sonido { return .Err("$ruta no trae sonido: no hay voz que pasar a palabras") }
+    let v = try { c.oye(0.0, (c.dura * 48000.0).to_u64())? } catch { leer.Mal { que } => { return .Err(que) }, _ => { return .Err("no se pudo leer $ruta") } }
+    .Ok(sonido.wav_a(tercio(v), 16000))
+}
+/// De 48 a 16 kHz. ponytail: promedio de tres; para entender palabras basta, para oír no.
+priv fn tercio(v: Vec<f32>) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(v.len() / 3)
+    let i: u64 = 0
+    while i + 3 <= v.len() { out.push((v[i] + v[i + 1] + v[i + 2]) / 3.0); i += 3 }
+    out
+}
+
+/// Una petición, sin reintentos: cada una se cobra.
+pub fn transcribe(casa: str, llave: str, tipo: str, move datos: Vec<u8>) -> Result<Vec<corte.Dicha>, str> needs { http.Client } {
+    let q = http.ClientRequest.post("$casa$ESCUCHA")
+    q = q.with_timeout(http.ClientTimeout { connect_ms: 15_000, headers_ms: 540_000, total_ms: 570_000, idle_ms: 120_000 }).with_max_response_bytes(64 * 1024 * 1024).with_bytes_body(move datos)
+    q = try { q.with_header("Authorization", "Token $llave")?.with_header("Content-Type", tipo)? } catch { _ => { return .Err("la llave trae un signo que no puede ir en una petición") } }
+    let r = try { http.Client.execute(q)? } catch { e => { return .Err("no se pudo hablar con Deepgram: ${e.describe()}") } }
+    if !r.is_ok() {
+        let dijo = try { std.json.decode_bytes<Rechazo>(r.bytes())?.err_msg } catch { _ => "" }
+        return .Err("Deepgram respondió ${r.status}: $dijo")
+    }
+    de_respuesta(r.bytes())
+}
+
+/// El archivo de palabras, una por renglón para que se pueda corregir a mano.
+pub fn escribe_dichas(ds: Vec<corte.Dicha>) -> str {
+    let filas: Vec<str> = []
+    for d in ds { filas.push(std.json.encode(d)) }
+    "{\"palabras\": [\n${std.text.join(filas, ",\n")}\n]}\n"
+}
+
+/// ¿Es este mismo equipo? Solo ahí se acepta ir sin cifrar o a una dirección privada: es para probar sin gastar.
+priv fn es_de_casa(casa: str) -> bool {
+    let host = try { http.parse_url(casa)?.host } catch { _ => "" }
+    host == "127.0.0.1" || host == "localhost"
+}
+
+/// `corte palabras`: transcribe una grabación y deja el archivo que un plan lee en `palabras`. Devuelve lo que salió mal, si algo.
+pub fn oye(ruta: str, salida: str) -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns, std.tasks.Tasks } {
+    let llave = (std.sys.Env.var("DEEPGRAM_API_KEY") ?? "").trim()
+    if llave.len() == 0 { return .Some("falta la llave de Deepgram en la variable de entorno DEEPGRAM_API_KEY") }
+    let datos = match la_voz(ruta) { .Ok(x) => x, .Err(e) => { return .Some(e.clone()) } }
+    // Antes de gastar la petición: ¿se puede escribir ahí?
+    let parte = "$salida.parte"
+    try { std.sys.Fs.write(parte, [])? } catch { _ => { return .Some("no se puede escribir en $salida") } }
+    let casa = std.sys.Env.var("DEEPGRAM_URL") ?? DEEPGRAM
+    let mia = es_de_casa(casa)
+    let dicho: Result<Vec<corte.Dicha>, str> = .Err("")
+    provide { http.DnsLookup, http.Client.Reactor(http.ClientReactorConfig.default().with_allow_http(mia).with_allow_private_ips(mia)) } {
+        dicho = transcribe(casa, llave, "audio/wav", datos)
+    }
+    match dicho {
+        .Err(e) => { let _ = try std.sys.Fs.remove(parte); .Some(e.clone()) }
+        .Ok(ds) => {
+            try { std.sys.Fs.write(parte, std.bytes.of_str(escribe_dichas(ds)))?; std.sys.Fs.rename(parte, salida)? } catch { _ => { return .Some("no se pudo escribir $salida") } }
+            let floja: u64 = 0
+            for i in 0..ds.len() { if ds[i].c < ds[floja].c { floja = i } }
+            std.sys.Stdio.eprintln("${ds.len()} palabras, de ${corte.escribe(ds[0].de.to_f64() / 1000.0, 2)} a ${corte.escribe(ds[ds.len() - 1].a.to_f64() / 1000.0, 2)} s. La menos segura: «${ds[floja].t}», ${corte.escribe(ds[floja].c, 2)}")
+            .None
+        }
+    }
+}
+
+priv const GRABADA: str = "{\"metadata\":{\"duration\":2.5},\"results\":{\"channels\":[{\"alternatives\":[{\"transcript\":\"La 1ª, ya.\",\"confidence\":0.99,\"words\":[{\"word\":\"la\",\"start\":0.48,\"end\":0.79999995,\"confidence\":0.99951,\"punctuated_word\":\"La\"},{\"word\":\"1ª\",\"start\":0.79999995,\"end\":1.2,\"confidence\":0.9,\"punctuated_word\":\"1ª,\"},{\"word\":\"ya\",\"start\":1.2,\"end\":1.52,\"confidence\":1.0}]}]}]}}"
+
+test "la respuesta se convierte en palabras con milisegundos" {
+    let .Ok(v) = de_respuesta(std.bytes.of_str(GRABADA)) else { assert false; return }
+    assert v.len() == 3
+    assert v[0].t == "La" && v[0].de == 480 && v[0].a == 800 && v[0].c == 1.0
+    assert v[1].t == "1ª," && v[1].de == 800
+    // Sin la forma puntuada, vale la palabra.
+    assert v[2].t == "ya"
+    assert de_respuesta(std.bytes.of_str("{\"results\":{\"channels\":[]}}")) is .Err(_)
+}
+test "lo que se escribe se vuelve a leer igual" {
+    let texto = escribe_dichas([corte.Dicha { t: "«Mira»,", de: 1234, a: 1400, c: 0.98 }, corte.Dicha { t: "ya", de: 1400, a: 1500, c: 1.0 }])
+    assert texto.lines().len() == 4
+    let .Ok(v) = corte.lee_dichas(std.bytes.of_str(texto)) else { assert false; return }
+    assert v.len() == 2 && v[0].t == "«Mira»," && v[0].de == 1234 && v[0].c == 0.98 && v[1].a == 1500
+}
+test "la petición lleva la llave en su cabecera y el archivo tal cual" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()) } {
+        http.ClientStubCtrl.on(.Post, .Any, 200u16, GRABADA)
+        let .Ok(v) = transcribe(DEEPGRAM, "secreta", "audio/wav", [1, 2, 3]) else { assert false; return }
+        assert v.len() == 3
+        let qs = http.ClientStubCtrl.requests()
+        assert qs.len() == 1
+        assert qs[0].url == "https://api.deepgram.com/v1/listen?model=nova-3&language=es&smart_format=true&punctuate=true&mip_opt_out=true"
+        assert (qs[0].headers.get("authorization") ?? "") == "Token secreta"
+        assert (qs[0].headers.get("content-type") ?? "") == "audio/wav"
+        assert qs[0].body.len() == 3
+    }
+}
+test "un rechazo dice por qué y nunca enseña la llave" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()) } {
+        http.ClientStubCtrl.on(.Post, .Any, 401u16, "{\"err_code\":\"INVALID_AUTH\",\"err_msg\":\"Invalid credentials.\"}")
+        let .Err(e) = transcribe(DEEPGRAM, "secreta", "audio/wav", [1]) else { assert false; return }
+        assert e.contains("401") && e.contains("Invalid credentials.") && !e.contains("secreta")
+    }
+    provide { http.Client.Stub(http.ClientStubConfig.empty()) } {
+        http.ClientStubCtrl.on_error(.Post, .Any, .Connect { detail: "sin red" })
+        let .Err(e) = transcribe(DEEPGRAM, "secreta", "audio/wav", [1]) else { assert false; return }
+        assert e.contains("Deepgram") && !e.contains("secreta")
+        // Una llave con un salto de línea en medio no puede ir en una cabecera.
+        let .Err(f) = transcribe(DEEPGRAM, "sec\nreta", "audio/wav", [1]) else { assert false; return }
+        assert f.contains("llave") && !f.contains("reta")
+    }
+}
+test "solo este equipo puede ir sin cifrar" {
+    assert es_de_casa("http://127.0.0.1:8080") && es_de_casa("https://localhost:8443")
+    assert !es_de_casa(DEEPGRAM) && !es_de_casa("http://127.0.0.1.malo.com") && !es_de_casa("http://malo.com/127.0.0.1")
+}
+test "a 16 kHz queda un tercio de las muestras y el WAV lo dice" {
+    let w = sonido.wav_a(tercio([0.3, 0.3, 0.3, 0.6, 0.0, 0.0, 0.9]), 16000)
+    assert w.len() == 44 + 4
+    assert w[24] == 128 && w[25] == 62 && w[26] == 0
+}

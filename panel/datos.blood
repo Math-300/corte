@@ -1,0 +1,723 @@
+/// El estado del panel y todo lo que se le puede hacer. Una persona y un editor cambian un video por la misma puerta:
+/// cada cambio pasa por `anota`, que guarda cómo estaba antes y quién lo tocó. Quién hace cuál video lo decide `cola`.
+namespace panel
+
+@derive(Copy, Eq)
+pub enum Vista { Sala, Mesa }
+@derive(Copy, Eq)
+pub enum Cajon { Estilos, Subtitulos, Entradas, Piezas, Sonidos }
+
+pub enum Msg {
+    // La sala: todos los videos.
+    Trabaja
+    Turno { ed: u64 }
+    Pasa
+    Maquina
+    Cupo { mas: bool }
+    Nuevo { c: ui.FieldChange }
+    Encola
+    Primero { id: u64 }
+    /// Sacarlo de la fila lo borra: la primera vez pregunta, la segunda lo hace.
+    Retira { id: u64 }
+    Deja
+    Ir { id: u64 }
+    Aprueba { id: u64 }
+    Mira { v: Vista }
+    Otros { listos: bool, n: u64 }
+    // La mesa: el video abierto.
+    Late
+    Sigue
+    Anda
+    Ve { t: f32 }
+    Elige { i: u64 }
+    Estira { i: u64, k: ui.DragKind, px: f32 }
+    Lleva { i: u64, k: ui.DragKind, px: f32 }
+    Dura { mas: bool }
+    Estilo { n: u64 }
+    Subtitulo { n: u64 }
+    Entra { n: u64 }
+    Suelo { n: u64 }
+    Encuadre { n: u64 }
+    Lado { a: f32 }
+    Suena { n: u64 }
+    Agrega { n: u64 }
+    Texto { c: ui.FieldChange }
+    Pedido { c: ui.FieldChange }
+    Pide
+    Vuelve { n: u64 }
+    Duplica
+    Quita
+    Abre { c: Cajon }
+    Falta
+    /// Llegó algo de la mesa.
+    Llega
+    Guarda
+    /// Pide el MP4 terminado.
+    Baja { id: u64 }
+}
+
+pub struct Editor { nombre: str, piel: u32, aplica: bool = false, vivo: bool = false }
+
+/// Un cambio hecho: quién, con qué oficio, dónde, qué y cómo estaba el plan antes.
+pub struct Nota { quien: u64, oficio: u64, escena: u64, que: str, antes: corte.Plan, version: u64 = 0, firma: str = "" }
+
+pub const USTED: u64 = 99
+
+/// Un video con todo lo suyo. Su puesto en `Panel.videos` es su número en la cola.
+pub struct Video {
+    nombre: str
+    pide: str
+    plan: corte.Plan
+    pasos: Vec<Paso>
+    paso: u64 = 0
+    diario: Vec<Nota>
+    puestos: Vec<corte.Puesto>
+    avisos: Vec<corte.Hallazgo>
+    /// Con qué oficio se tocó de último cada escena.
+    manos: Vec<u64>
+    /// Lo que se le está haciendo ahora mismo.
+    va: str = ""
+    oficio: u64 = 0
+    escena: u64 = 0
+    brilla: bool = false
+    elegida: u64 = 0
+    t: f32 = 0.0
+    /// El reloj de la miniatura en la sala.
+    mira: f32 = 0.0
+    avance: f32 = 0.0
+    rev: u32 = 1
+    tic: u32 = 1
+    /// La versión de la mesa que se está viendo.
+    version: u64 = 0
+    /// Tiene cambios de la persona sin guardar, o guardándose.
+    sucio: bool = false
+    enviando: bool = false
+    vistos: Vec<(u64, corte.Plan)> = []
+    salida: str = ""
+}
+
+pub struct Panel {
+    /// Desde cuál se muestran los que esperan y los listos cuando no caben todos.
+    gira_e: u64 = 0
+    gira_l: u64 = 0
+    motor: Vec<corte.Lienzo>
+    /// Lo que avanza cada letra, para medir el texto de la pantalla.
+    avances: Vec<f32> = []
+    videos: Vec<Video>
+    fila: cola.Cola
+    editores: Vec<Editor>
+    abierto: u64 = 0
+    vista: Vista = .Sala
+    cajon: Cajon = .Estilos
+    campo: ui.TextField
+    pedido: ui.TextField
+    nuevo: ui.TextField
+    anda: bool = false
+    sigue: bool = true
+    trabaja: bool = false
+    pasa: bool = false
+    maquina: bool = false
+    quieto: bool = false
+    aviso: str = ""
+    /// El video que está por borrarse, mientras la persona confirma.
+    borra: Option<u64> = .None
+    /// Los sonidos que el navegador tiene que hacer sonar, en orden.
+    suena: Vec<(str, f32, u64)>
+    ancho: f32
+    alto: f32
+    ahora: u64 = 0
+    antes_ns: u64 = 0
+    agarre: f32 = 0.0
+    lleva: u64 = 0
+    lleva_px: f32 = 0.0
+    /// Conectado a una mesa de verdad.
+    viva: bool = false
+    visto: u64 = 0
+    buzon: Vec<mesa.Respuesta> = []
+    salen: Vec<str> = []
+    esperan: Vec<u64> = []
+    guardando: bool = false
+    tocado: u64 = 0
+    /// Los huecos pintados sin toda su grabación (hueco, cinta y segundo) y los que ya se pueden repintar.
+    a_medias: Vec<(u32, u64, u64)> = []
+    repinta: Vec<u32> = []
+    /// Hasta qué segundo del video va entregada la voz, cuánto falta para que suene el último trozo y cuántas veces se cortó.
+    voz_va: f32 = -1.0
+    voz_en: f32 = 0.0
+    voz_corte: u32 = 0
+}
+
+pub fn Panel.nuevo(ancho: f32, alto: f32) -> Panel {
+    let p = Panel {
+        motor: [], videos: [], fila: cola.Cola.nueva(5, 5)
+        editores: [
+            Editor { nombre: "Nilo", piel: 0xF3DDB3 }
+            Editor { nombre: "Vera", piel: 0xBFE3F2 }
+            Editor { nombre: "Bruno", piel: 0xF4C3B2 }
+            Editor { nombre: "Alma", piel: 0xD8CCF7 }
+            Editor { nombre: "Iris", piel: 0xCBEBC2 }
+        ]
+        campo: ui.TextField {}, pedido: ui.TextField {}, nuevo: ui.TextField {}, suena: [], ancho, alto
+    }
+    for e in encargos() { let _ = p.recibe(e) }
+    p
+}
+fn Panel.recibe(mut p: Panel, e: Encargo) -> u64 {
+    p.videos.push(Video { nombre: "${e.nombre}", pide: "${e.pide}", plan: corte.Plan { estilo: "${e.parte}", escenas: [] }, pasos: e.pasos.clone(), diario: [], puestos: [], avisos: [], manos: [] })
+    p.fila.mete()
+}
+/// Deja terminados los últimos encargos: uno espera el visto bueno y los demás ya están hechos.
+pub fn Panel.prepara(mut p: Panel) {
+    for k in 0..HECHOS {
+        let id = p.videos.len() - HECHOS + k
+        p.fila.primero(id)
+        let hace = k % p.editores.len()
+        let revisa = (k + 1) % p.editores.len()
+        let _ = p.fila.toma(hace, 0)
+        for n in 0..p.videos[id].pasos.len() { p.aplica(if p.videos[id].pasos[n].oficio == REVISA { revisa } else { hace }, id, n); p.videos[id].paso += 1 }
+        let _ = p.fila.entrega(id, hace)
+        let _ = p.fila.toma(revisa, 0)
+        let _ = p.fila.entrega(id, revisa)
+        if k > 0 {
+            let _ = p.fila.aprueba(id)
+            let _ = p.fila.hace(0)
+            let _ = p.fila.hecho(id, true)
+        }
+    }
+    p.suena = []
+}
+
+pub fn Video.desde(x: Video, i: u64) -> f32 {
+    let n: f32 = 0.0
+    for j in 0..std.num.min(i, x.plan.escenas.len()) { n += x.plan.escenas[j].dura }
+    n
+}
+pub fn Video.en(x: Video, t: f32) -> u64 {
+    let n: f32 = 0.0
+    for i in 0..x.plan.escenas.len() {
+        n += x.plan.escenas[i].dura
+        if t < n { return i }
+    }
+    std.num.max(x.plan.escenas.len(), 1) - 1
+}
+/// El momento en que una escena ya se ve armada: ahí se para el video cuando alguien la toca.
+pub fn asentada(e: corte.Escena) -> f32 {
+    if e.pieza == "voz" { return std.num.max(e.dura - 0.4, 0.1) * 0.66 + 0.05 }
+    e.dura * (if e.pieza == "golpe" { 0.86 } else { 0.78 })
+}
+/// El segundo que muestra la miniatura mientras se trabaja: da vueltas dentro de la escena que se está tocando.
+pub fn Video.momento(x: Video) -> f32 {
+    if x.escena > 0 && x.escena <= x.plan.escenas.len() { return x.desde(x.escena - 1) + vuelta(x.mira, x.plan.escenas[x.escena - 1].dura) }
+    vuelta(x.mira, x.plan.dura())
+}
+fn vuelta(a: f32, b: f32) -> f32 {
+    if b <= 0.0 { return 0.0 }
+    let r = a
+    while r >= b { r -= b }
+    r
+}
+/// Lo que está haciendo ahora quien lo tiene.
+pub fn Video.ahora(x: Video) -> str {
+    if x.va != "" { "${x.va}" } else if x.pasos.len() > 0 || x.version == 0 { "Abriendo el encargo" } else { "Pensando lo que sigue" }
+}
+/// Por dónde va: los pasos de la muestra, o la versión del plan si lo edita un agente de verdad.
+pub fn Video.lleva(x: Video, oficio: str) -> str {
+    if x.pasos.len() > 0 { "$oficio, paso ${std.num.min(x.diario.len() + 1, x.pasos.len())} de ${x.pasos.len()}" } else if x.version == 0 { "Empezando" } else { "$oficio, versión ${x.version}" }
+}
+/// Cuánto lleva hecho un oficio, de 0 a 1.
+pub fn Video.avance_de(x: Video, oficio: u64) -> f32 {
+    // Un agente de verdad no trae los pasos contados: un oficio está hecho cuando alguien ya lo tocó.
+    if x.pasos.len() == 0 {
+        for d in x.diario { if d.oficio == oficio { return 1.0 } }
+        return 0.0
+    }
+    let todos: f32 = 0.0
+    let hechos: f32 = 0.0
+    for i in 0..x.pasos.len() { if x.pasos[i].oficio == oficio { todos += 1.0; if i < x.paso { hechos += 1.0 } } }
+    if todos > 0.0 { hechos / todos } else if x.paso >= x.pasos.len() { 1.0 } else { 0.0 }
+}
+pub fn Video.faltas(x: Video) -> u64 {
+    let n: u64 = 0
+    for a in x.avisos { if a.falta { n += 1 } }
+    n
+}
+fn Video.falta_en(x: Video, i: u64) -> bool {
+    for a in x.avisos { if a.falta && a.escena == i + 1 { return true } }
+    false
+}
+
+/// Guarda cómo estaba el plan y anota quién va a cambiarlo. Va siempre antes del cambio.
+fn Video.anota(mut x: Video, quien: u64, oficio: u64, escena: u64, que: str) {
+    x.diario.push(Nota { quien, oficio, escena, que: "$que", antes: x.plan.clone() })
+    while x.manos.len() < x.plan.escenas.len() { x.manos.push(oficio) }
+    if escena > 0 && escena <= x.manos.len() { x.manos[escena - 1] = oficio }
+}
+fn Video.escoge(mut x: Video, i: u64) { if i < x.plan.escenas.len() { x.elegida = i } }
+fn Video.para_en(mut x: Video, i: u64) {
+    if i >= x.plan.escenas.len() { return }
+    x.t = x.desde(i) + asentada(x.plan.escenas[i])
+    x.tic += 1
+}
+
+/// Después de cada cambio: otra vez el sonido y las reglas, con el motor de verdad.
+fn Panel.refresca(mut p: Panel, id: u64) {
+    let hay = p.videos[id].plan.escenas.len()
+    p.videos[id].rev += 1
+    p.videos[id].tic += 1
+    while p.videos[id].manos.len() < hay { p.videos[id].manos.push(USTED) }
+    p.videos[id].manos.truncate(hay)
+    if p.videos[id].elegida >= hay { p.videos[id].elegida = std.num.max(hay, 1) - 1 }
+    p.videos[id].puestos = []
+    p.videos[id].avisos = []
+    if p.motor.len() == 0 || hay == 0 { return }
+    p.motor[0].apunta_tomas(p.videos[id].plan)
+    let .Some(est) = corte.estilo(p.videos[id].plan.estilo) else { return }
+    p.videos[id].puestos = corte.hoja_de_sonido(p.videos[id].plan, est, mut p.motor[0])
+    p.videos[id].avisos = corte.revisa(p.videos[id].plan, est, mut p.motor[0])
+}
+/// Elige una escena del video abierto y trae su texto al campo.
+fn Panel.escoge(mut p: Panel, i: u64) {
+    let id = p.abierto
+    if i >= p.videos[id].plan.escenas.len() { return }
+    p.videos[id].elegida = i
+    let texto = "${p.videos[id].plan.escenas[i].texto}"
+    if p.campo.value != texto { p.campo.set(texto) }
+}
+/// Lleva la mirada a donde trabaja el editor, si es el video abierto y usted va siguiendo.
+fn Panel.enfoca(mut p: Panel, id: u64, donde: u64) {
+    if id != p.abierto || !p.sigue || p.anda { return }
+    let hay = p.videos[id].plan.escenas.len()
+    if donde > hay || hay == 0 { return }
+    if donde > 0 { p.escoge(donde - 1) }
+    p.videos[id].para_en(p.videos[id].elegida)
+}
+
+/// El último cambio que tocó la escena elegida y dejó un antes que mostrar.
+pub fn Video.ultimo(x: Video) -> Option<u64> {
+    let i = x.elegida
+    for k in 0..x.diario.len() {
+        let n = x.diario.len() - 1 - k
+        let d = x.diario[n]
+        if i >= d.antes.escenas.len() || i >= x.plan.escenas.len() || d.antes.escenas[i].pieza != x.plan.escenas[i].pieza { continue }
+        let despues = if n + 1 < x.diario.len() { "${x.diario[n + 1].antes.estilo}" } else { "${x.plan.estilo}" }
+        if d.escena == i + 1 || d.antes.estilo != despues || d.antes.escenas[i].dura != x.plan.escenas[i].dura { return .Some(n) }
+    }
+    .None
+}
+
+/// Qué cambió en la escena elegida cuando no se nota en la imagen. Vacío si sí se nota.
+pub fn Video.sin_verse(x: Video, n: u64) -> str {
+    let a = x.diario[n].antes.escenas[x.elegida]
+    let b = x.plan.escenas[x.elegida]
+    if x.diario[n].antes.estilo != x.plan.estilo || a.texto != b.texto || a.suelo != b.suelo || a.resalta != b.resalta || a.subtitulo != b.subtitulo { return "" }
+    if a.dura != b.dura { return "De ${corte.escribe(a.dura.to_f64(), 1)} a ${corte.escribe(b.dura.to_f64(), 1)} s" }
+    if a.entra != b.entra { return "De ${bonito(a.entra)} a ${bonito(b.entra)}" }
+    if a.sonido != b.sonido { return "Ahora suena ${if b.sonido == "auto" { "solo" } else if b.sonido == "no" { "nada" } else { bonito(b.sonido) }}" }
+    ""
+}
+
+fn mete<T>(mut v: Vec<T>, i: u64, move x: T) { try { v.insert(i, move x)? } catch { _ => {} } }
+pub fn saca<T>(mut v: Vec<T>, i: u64) -> Option<T> { try { .Some(v.remove(i)?) } catch { _ => { .None } } }
+
+/// Hace el paso `n` de un video. Si alguien quitó la escena mientras tanto, el editor no inventa: sigue con lo próximo.
+fn Panel.aplica(mut p: Panel, ed: u64, id: u64, n: u64) {
+    let paso = p.videos[id].pasos[n].clone()
+    let hay = p.videos[id].plan.escenas.len()
+    if !paso.nace && paso.escena > hay { return }
+    p.videos[id].anota(ed, paso.oficio, if paso.nace { 0 } else { paso.escena }, paso.hizo)
+    let ultima = p.videos[id].diario.len() - 1
+    let i = std.num.max(paso.escena, 1) - 1
+    match paso.cambio {
+        .Escribe { e } => {
+            let en = std.num.min(i, hay)
+            mete(mut p.videos[id].plan.escenas, en, e.clone())
+            mete(mut p.videos[id].manos, en, paso.oficio)
+            p.videos[id].diario[ultima].escena = en + 1
+        }
+        .Dura { d } => p.videos[id].plan.escenas[i].dura = d
+        .Entra { n } => p.videos[id].plan.escenas[i].entra = "$n"
+        .Suelo { n } => p.videos[id].plan.escenas[i].suelo = "$n"
+        .Subtitulo { n, resalta } => { p.videos[id].plan.escenas[i].subtitulo = "$n"; if resalta != "" { p.videos[id].plan.escenas[i].resalta = "$resalta" } }
+        .Suena { n } => { p.videos[id].plan.escenas[i].sonido = "$n"; if id == p.abierto && p.vista == .Mesa { p.suena.push(("$n", 1.0, 0)) } }
+        .Estilo { n } => p.videos[id].plan.estilo = "$n"
+        .Ajusta => {
+            p.refresca(id)
+            let k = p.ajusta(id)
+            p.videos[id].diario[ultima].que = if k == 0 { "Revisó la lectura: todo se alcanza a leer" } else if k == 1 { "Le dio más tiempo a una escena que no se alcanzaba a leer" } else { "Le dio más tiempo a $k escenas que no se alcanzaban a leer" }
+        }
+        .Mira => {
+            let f = p.videos[id].faltas()
+            p.videos[id].diario[ultima].que = if f == 0 { "Sin faltas. Listo para su visto bueno" } else if f == 1 { "Queda una falta por arreglar" } else { "Quedan $f faltas por arreglar" }
+        }
+    }
+    p.refresca(id)
+}
+/// Alarga lo que las reglas del motor rechazan por corto. Si no era cuestión de tiempo, lo deja como estaba.
+fn Panel.ajusta(mut p: Panel, id: u64) -> u64 {
+    let tocadas: u64 = 0
+    for i in 0..p.videos[id].plan.escenas.len() {
+        if !p.videos[id].falta_en(i) { continue }
+        let antes = p.videos[id].plan.escenas[i].dura
+        let k: u64 = 0
+        while k < 12 && p.videos[id].falta_en(i) {
+            p.videos[id].plan.escenas[i].dura = std.f32.round((p.videos[id].plan.escenas[i].dura + 0.2) * 10.0) / 10.0
+            p.refresca(id)
+            k += 1
+        }
+        if p.videos[id].falta_en(i) { p.videos[id].plan.escenas[i].dura = antes; p.refresca(id) } else { tocadas += 1; p.videos[id].manos[i] = REVISA }
+    }
+    tocadas
+}
+
+fn pausa(ms: u64) -> std.time.Duration { std.time.Duration { ns: (ms * 1000000).to_i64() } }
+/// Cada editor va a su paso.
+fn ritmo(ed: u64, n: u64, base: u64) -> u64 { base + ((ed * 7 + n * 5) % 9) * 110 }
+
+/// Un turno de un editor: pide trabajo a la cola, anuncia lo que va a hacer, lo hace, y al terminar entrega.
+fn Panel.turno(mut p: Panel, ed: u64, mut cmds: ui.Cmds<Msg>) {
+    if !p.trabaja { p.editores[ed].vivo = false; return }
+    let ahora = p.ahora / 1000000
+    let .Some(id) = p.fila.toma(ed, ahora) else {
+        if p.fila.queda() { cmds.after(pausa(600), .Turno { ed }) } else { p.editores[ed].vivo = false }
+        return
+    }
+    let _ = p.fila.late(id, ed, ahora)
+    let n = p.videos[id].paso
+    p.videos[id].brilla = false
+    if n >= p.videos[id].pasos.len() || p.fila.es(id, .Editando) && p.videos[id].pasos[n].oficio == REVISA {
+        let _ = p.fila.entrega(id, ed)
+        p.videos[id].va = ""
+        p.videos[id].escena = 0
+        p.editores[ed].aplica = false
+        cmds.after(pausa(ritmo(ed, n, 300)), .Turno { ed })
+        return
+    }
+    let donde = p.videos[id].pasos[n].escena
+    if !p.editores[ed].aplica {
+        p.videos[id].va = "${p.videos[id].pasos[n].va}"
+        p.videos[id].oficio = p.videos[id].pasos[n].oficio
+        if p.videos[id].escena != donde { p.videos[id].mira = 0.0 }
+        p.videos[id].escena = donde
+        p.editores[ed].aplica = true
+        p.enfoca(id, donde)
+        cmds.after(pausa(ritmo(ed, n, 1100)), .Turno { ed })
+    } else {
+        p.aplica(ed, id, n)
+        p.videos[id].paso += 1
+        p.videos[id].brilla = true
+        p.editores[ed].aplica = false
+        p.enfoca(id, donde)
+        cmds.after(pausa(ritmo(ed, n, 550)), .Turno { ed })
+    }
+}
+fn Panel.despierta(mut p: Panel, mut cmds: ui.Cmds<Msg>) {
+    for ed in 0..p.editores.len() {
+        if p.editores[ed].vivo { continue }
+        p.editores[ed].vivo = true
+        cmds.after(pausa(150 + ed * 260), .Turno { ed })
+    }
+    p.repasa(mut cmds)
+}
+/// Las miniaturas de la sala solo se mueven cuando se ven y alguien trabaja.
+fn Panel.repasa(mut p: Panel, mut cmds: ui.Cmds<Msg>) {
+    if p.pasa || p.quieto || p.vista != .Sala { return }
+    if if p.viva { p.fila.ocupados() == 0 } else { !p.trabaja } { return }
+    p.pasa = true
+    cmds.after(pausa(120), .Pasa)
+}
+
+/// La puerta de los cambios hechos a mano: deja de seguir al editor y, si el video ya estaba hecho, pide otra vez el visto bueno.
+fn Panel.toca(mut p: Panel, que: str, todo: bool = false) {
+    p.sigue = false
+    p.fila.reabre(p.abierto)
+    if !p.videos[p.abierto].sucio && !p.videos[p.abierto].enviando { let plan = p.videos[p.abierto].plan.clone(); p.videos[p.abierto].recuerda(p.videos[p.abierto].version, plan) }
+    p.videos[p.abierto].anota(USTED, USTED, if todo { 0 } else { p.videos[p.abierto].elegida + 1 }, que)
+}
+fn Panel.muestra(mut p: Panel, i: u64) { p.escoge(i); p.videos[p.abierto].para_en(i) }
+fn Panel.abre(mut p: Panel, id: u64) {
+    if id >= p.videos.len() || p.fila.donde(id).is_none() { p.aviso = "Todavía no hay videos: escriba el primero a la izquierda"; return }
+    p.abierto = id
+    p.vista = .Mesa
+    p.anda = false
+    p.sigue = p.fila.en_manos(id)
+    p.lleva = 0
+    p.campo.set("")
+    p.muestra(p.videos[id].elegida)
+    if p.sigue { p.enfoca(id, p.videos[id].escena) }
+}
+
+impl ui.App<Msg> for Panel {
+    fn draw(s: Panel, mut v: ui.View<Msg>) { pantalla(s, mut v) }
+    fn on(mut s: Panel, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        let solo = msg.solo()
+        let id = s.abierto
+        let antes = if id < s.videos.len() { s.videos[id].rev } else { 0 }
+        s.cumple(msg, mut cmds)
+        // Si lo que hizo la persona cambió el video abierto, hay que guardarlo.
+        if s.viva && !solo && id == s.abierto && id < s.videos.len() && s.videos[id].rev != antes { s.videos[id].sucio = true; s.tocado = s.ahora }
+        s.agenda(mut cmds)
+    }
+}
+/// Lo que pasa sin que la persona haga nada.
+fn Msg.solo(m: Msg) -> bool { match m { .Turno { ed } => ed < 99, .Pasa => true, .Maquina => true, .Late => true, .Llega => true, .Guarda => true, _ => false } }
+
+fn Panel.cumple(mut s: Panel, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    let id = s.abierto
+    let hay = if id < s.videos.len() { s.videos[id].plan.escenas.len() } else { 0 }
+    let el = if id < s.videos.len() { s.videos[id].elegida } else { 0 }
+    // Lo que pasa solo no borra lo que se le está diciendo a la persona.
+    if !msg.solo() { s.aviso = ""; if !(msg is .Retira { id: _ }) { s.borra = .None } }
+    match msg {
+        .Trabaja => {
+            s.trabaja = !s.trabaja
+            if s.viva { s.fila.pausa = !s.trabaja; s.manda(mesa.Pedido { orden: "pausa", n: if s.trabaja { 0 } else { 1 } }) }
+            else if s.trabaja { s.despierta(mut cmds) }
+        }
+        .Llega => {
+            while saca(mut s.buzon, 0) is .Some(r) { s.llega(r) }
+            s.repasa(mut cmds)
+        }
+        .Guarda => s.guarda()
+        .Baja { id } => {
+            if !s.viva { s.aviso = "Es una muestra: aquí no hay un video para bajar"; return }
+            s.manda(mesa.Pedido { orden: "baja", id })
+            s.aviso = "Bajando el video"
+        }
+        .Turno { ed } => s.turno(ed, mut cmds)
+        .Pasa => {
+            s.pasa = false
+            for k in 0..s.videos.len() {
+                if s.fila.en_manos(k) && s.videos[k].plan.escenas.len() > 0 { s.videos[k].mira += 0.12; s.videos[k].tic += 1 }
+            }
+            if s.fila.ocupados() > 0 || !s.viva && s.fila.queda() { s.repasa(mut cmds) }
+        }
+        .Maquina => {
+            for _ in 0..s.fila.renders { if s.fila.hace(s.ahora / 1000000) is .Some(k) { s.videos[k].avance = 0.0 } }
+            for k in 0..s.videos.len() {
+                if !s.fila.es(k, .Haciendo) { continue }
+                s.videos[k].avance += 0.025
+                if s.videos[k].avance >= 1.0 { let _ = s.fila.hecho(k, true) }
+            }
+            s.maquina = s.fila.cuantos(.Haciendo) + s.fila.cuantos(.PorHacer) > 0
+            if s.maquina { cmds.after(pausa(200), .Maquina) }
+        }
+        .Cupo { mas } => {
+            s.fila.cupo = std.num.clamp(if mas { s.fila.cupo + 1 } else { s.fila.cupo - 1 }, 1, if s.viva { 10 } else { s.editores.len() })
+            s.manda(mesa.Pedido { orden: "cupo", n: s.fila.cupo })
+        }
+        .Nuevo { c } => { let _ = s.nuevo.apply_change(c) }
+        .Encola => {
+            if s.nuevo.value.len() == 0 { return }
+            if s.viva { s.manda(mesa.Pedido { orden: "encarga", nombre: "${s.nuevo.value}" }); s.nuevo.set(""); return }
+            let k = s.videos.len()
+            let e = encargo_suyo(s.nuevo.value, k)
+            let _ = s.recibe(e)
+            s.nuevo.set("")
+            if s.trabaja { s.despierta(mut cmds) }
+        }
+        .Primero { id } => { s.fila.primero(id); s.manda(mesa.Pedido { orden: "primero", id }) }
+        .Retira { id } => {
+            if s.borra != .Some(id) { s.borra = .Some(id); return }
+            s.borra = .None
+            let _ = s.fila.retira(id)
+            s.manda(mesa.Pedido { orden: "retira", id })
+        }
+        .Deja => {}
+        .Ir { id } => s.abre(id)
+        .Aprueba { id } => {
+            if s.videos[id].faltas() > 0 { s.aviso = "Tiene faltas: se arreglan antes de hacer el video"; return }
+            if s.videos[id].sucio || s.videos[id].enviando { s.aviso = "Un momento: se está guardando su último cambio"; return }
+            let va = s.fila.aprueba(id)
+            if s.viva { s.manda(mesa.Pedido { orden: "aprueba", id }) } else if va && !s.maquina { s.maquina = true; cmds.send(.Maquina) }
+        }
+        .Otros { listos, n } => { if listos { s.gira_l += n } else { s.gira_e += n } }
+        .Mira { v } => {
+            s.anda = false
+            if id < s.videos.len() { s.videos[id].tic += 1 }
+            if v == .Mesa { s.abre(id) } else { s.vista = v; s.repasa(mut cmds) }
+        }
+        .Late => {
+            if !s.anda { return }
+            // Si la grabación no ha llegado, el video espera quieto en vez de seguir sin ella.
+            if s.espera_copia() { s.antes_ns = s.ahora; cmds.after(pausa(100), .Late); return }
+            let dt = (s.ahora - std.num.min(s.antes_ns, s.ahora)).to_f32() / 1000000000.0
+            s.antes_ns = s.ahora
+            let antes = s.videos[id].t
+            let t = antes + std.num.min(dt, 0.25)
+            for q in s.videos[id].puestos { if q.t > antes && q.t <= t { s.suena.push(("${q.cual}", q.tono, q.toma)) } }
+            s.videos[id].t = t
+            s.videos[id].tic += 1
+            if t >= s.videos[id].plan.dura() { s.videos[id].t = 0.0; s.anda = false } else { cmds.after(pausa(33), .Late) }
+        }
+        .Anda => {
+            if hay == 0 { return }
+            s.anda = !s.anda
+            s.sigue = false
+            s.antes_ns = s.ahora
+            if s.anda { cmds.after(pausa(33), .Late) }
+        }
+        .Sigue => { s.sigue = !s.sigue; if s.sigue { s.enfoca(id, s.videos[id].escena) } }
+        .Ve { t } => {
+            s.sigue = false
+            let a = std.num.clamp(t, 0.0, std.num.max(s.videos[id].plan.dura() - 0.02, 0.0))
+            s.videos[id].t = a
+            s.videos[id].tic += 1
+            s.escoge(s.videos[id].en(a))
+        }
+        .Elige { i } => { s.sigue = false; s.anda = false; s.muestra(i) }
+        .Estira { i, k, px } => {
+            if i >= hay { return }
+            if k is .Start { s.escoge(i); s.toca("Cambió la duración"); s.agarre = s.videos[id].plan.escenas[i].dura }
+            if k is .Cancel { return }
+            s.videos[id].plan.escenas[i].dura = std.f32.round(std.num.clamp(s.agarre + px / s.escala(), 0.6, 12.0) * 10.0) / 10.0
+            s.refresca(id)
+            s.muestra(i)
+        }
+        .Lleva { i, k, px } => {
+            if i >= hay { return }
+            if k is .Start { s.lleva = i + 1; s.escoge(i) }
+            s.lleva_px = px
+            if k is .Cancel { s.lleva = 0; return }
+            if k is .End {
+                s.lleva = 0
+                if px * px < 36.0 { s.sigue = false; s.anda = false; s.muestra(i); return }
+                let centro = s.videos[id].desde(i) + s.videos[id].plan.escenas[i].dura / 2.0 + px / s.escala()
+                let a = s.videos[id].en(std.num.max(centro, 0.0))
+                if a == i { return }
+                s.escoge(i)
+                s.toca("Movió la escena al puesto ${a + 1}")
+                let .Some(e) = saca(mut s.videos[id].plan.escenas, i) else { return }
+                mete(mut s.videos[id].plan.escenas, a, move e)
+                let _ = saca(mut s.videos[id].manos, i)
+                mete(mut s.videos[id].manos, a, USTED)
+                s.refresca(id)
+                s.muestra(a)
+            }
+        }
+        .Dura { mas } => {
+            if hay == 0 { return }
+            s.toca("Cambió la duración")
+            let d = s.videos[id].plan.escenas[el].dura
+            s.videos[id].plan.escenas[el].dura = std.num.clamp(if mas { d + 0.2 } else { d - 0.2 }, 0.6, 12.0)
+            s.refresca(id)
+            s.muestra(el)
+        }
+        .Estilo { n } => {
+            s.toca("Cambió el estilo a ${corte.estilos()[n]}", true)
+            s.videos[id].plan.estilo = "${corte.estilos()[n]}"
+            s.refresca(id)
+        }
+        .Subtitulo { n } => {
+            if hay == 0 { return }
+            if s.videos[id].plan.escenas[el].pieza != "voz" { s.aviso = "Los subtítulos van en las escenas de voz: elija una"; return }
+            s.toca("Cambió los subtítulos a ${corte.subtitulos()[n]}")
+            s.videos[id].plan.escenas[el].subtitulo = "${corte.subtitulos()[n]}"
+            s.refresca(id)
+            s.muestra(el)
+        }
+        .Entra { n } => {
+            if hay == 0 { return }
+            s.toca("Cambió la entrada a ${corte.entradas()[n]}")
+            s.videos[id].plan.escenas[el].entra = "${corte.entradas()[n]}"
+            s.refresca(id)
+            s.videos[id].t = s.videos[id].desde(el) + 0.2
+            if !s.anda { s.anda = true; s.antes_ns = s.ahora; cmds.after(pausa(33), .Late) }
+        }
+        .Encuadre { n } => {
+            if hay == 0 { return }
+            s.toca(if n == 0 { "La grabación llena el cuadro" } else { "La grabación se ve entera" })
+            s.videos[id].plan.escenas[el].encuadre = "${corte.encuadres()[n]}"
+            // Lo que solo sirve en el otro encuadre no se queda escondido en el plan.
+            if n == 0 { s.videos[id].plan.escenas[el].suelo = "base" } else { s.videos[id].plan.escenas[el].lugar = "" }
+            s.refresca(id)
+            s.muestra(el)
+        }
+        .Lado { a } => {
+            if hay == 0 { return }
+            s.toca("Movió el encuadre")
+            s.videos[id].plan.escenas[el].mira = std.num.clamp(std.f32.round((s.videos[id].plan.escenas[el].mira + a) * 10.0) / 10.0, -1.0, 1.0)
+            s.refresca(id)
+            s.muestra(el)
+        }
+        .Suelo { n } => {
+            if hay == 0 { return }
+            s.toca("Cambió el fondo a ${corte.suelos()[n]}")
+            s.videos[id].plan.escenas[el].suelo = "${corte.suelos()[n]}"
+            s.refresca(id)
+        }
+        .Suena { n } => {
+            if hay == 0 { return }
+            let cual = if n == 0 { "auto" } else if n == 1 { "no" } else { "${sonido.nombres()[n - 2]}" }
+            s.toca(if n == 0 { "Dejó el sonido automático" } else if n == 1 { "Le quitó el sonido" } else { "Le puso el sonido $cual" })
+            if n > 1 { s.suena.push(("$cual", 1.0, 0)) }
+            s.videos[id].plan.escenas[el].sonido = "$cual"
+            s.refresca(id)
+        }
+        .Agrega { n } => {
+            let pieza = "${corte.piezas()[n]}"
+            let en = if hay == 0 { 0 } else { el + 1 }
+            s.toca("Agregó una escena: $pieza", true)
+            mete(mut s.videos[id].plan.escenas, en, ejemplo(pieza))
+            mete(mut s.videos[id].manos, en, USTED)
+            s.refresca(id)
+            s.muestra(en)
+        }
+        .Texto { c } => {
+            if hay == 0 { return }
+            let _ = s.campo.apply_change(c)
+            if s.campo.value == s.videos[id].plan.escenas[el].texto { return }
+            // Escribir es un solo cambio, no uno por letra.
+            let cuantos = s.videos[id].diario.len()
+            let junto = if cuantos == 0 { false } else { let u = s.videos[id].diario[cuantos - 1]; u.quien == USTED && u.escena == el + 1 && u.que == "Cambió el texto" }
+            if !junto { s.toca("Cambió el texto") }
+            s.sigue = false
+            s.videos[id].plan.escenas[el].texto = "${s.campo.value}"
+            s.refresca(id)
+            s.videos[id].para_en(el)
+        }
+        .Pedido { c } => { let _ = s.pedido.apply_change(c) }
+        .Pide => {
+            if s.pedido.value.len() == 0 { return }
+            if s.viva { s.manda(mesa.Pedido { orden: "corrige", id, que: "${s.pedido.value}" }); s.pedido.set(""); s.aviso = if s.fila.en_manos(id) { "Pedido anotado: lo atiende quien tiene este video" } else { "Pedido anotado: lo atiende el próximo editor libre" }; return }
+            s.videos[id].anota(USTED, USTED, 0, "Pidió: ${s.pedido.value}")
+            s.pedido.set("")
+            s.aviso = "Es una muestra: los editores todavía no contestan"
+        }
+        .Vuelve { n } => {
+            if n >= s.videos[id].diario.len() { return }
+            if s.viva && s.videos[id].diario[n].antes.escenas.len() == 0 {
+                // De lo que pasó antes de abrir el panel, el plan está en el disco de la mesa.
+                let v = s.videos[id].diario[n].version
+                if v < 2 { s.aviso = "Antes de eso no había nada que mostrar"; return }
+                s.manda(mesa.Pedido { orden: "vuelve", id, n: v - 1, version: s.videos[id].version, que: "Volvió a como estaba antes de «${s.videos[id].diario[n].que}»" })
+                return
+            }
+            let antes = s.videos[id].diario[n].antes.clone()
+            s.toca("Volvió a como estaba antes de «${s.videos[id].diario[n].que}»", true)
+            s.videos[id].plan = move antes
+            s.refresca(id)
+            s.muestra(s.videos[id].elegida)
+        }
+        .Duplica => {
+            if hay == 0 { return }
+            s.toca("Duplicó la escena")
+            let e = s.videos[id].plan.escenas[el].clone()
+            mete(mut s.videos[id].plan.escenas, el + 1, move e)
+            mete(mut s.videos[id].manos, el + 1, USTED)
+            s.refresca(id)
+        }
+        .Quita => {
+            if hay == 0 { return }
+            s.toca("Quitó la escena")
+            let _ = saca(mut s.videos[id].plan.escenas, el)
+            let _ = saca(mut s.videos[id].manos, el)
+            s.refresca(id)
+            s.muestra(s.videos[id].elegida)
+        }
+        .Abre { c } => s.cajon = c
+        .Falta => {
+            s.sigue = false
+            for i in 0..hay { if s.videos[id].falta_en(i) { s.muestra(i); return } }
+        }
+    }
+}

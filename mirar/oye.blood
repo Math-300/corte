@@ -1,0 +1,69 @@
+namespace mirar
+
+@derive(std.Json)
+pub struct Golpe { pub t: f64, pub sube: f64 }
+
+@derive(std.Json)
+pub struct Sonido { pub volumen: f64, pub silencio: f64, pub golpes: Vec<Golpe>, pub cambios_con_golpe: f64, pub por_azar: f64 }
+
+const TRAMO: f64 = 0.01
+
+/// Mide el sonido ya mezclado a un canal. Un golpe es una subida brusca: ahí suele haber un efecto, un ritmo o una sílaba fuerte.
+pub fn oye(m: Vec<f32>, hz: u64, cam: Vec<Cambio>) -> Sonido {
+    let paso = hz / 100
+    let db: Vec<f64> = []
+    let agudo: Vec<f64> = []
+    let (i, antes) = (0u64, 0.0f64)
+    while i + paso <= m.len() {
+        let (e, a) = (0.0f64, 0.0f64)
+        for j in i..i + paso { let x = m[j].to_f64(); e += x * x; a += (x - antes) * (x - antes); antes = x }
+        db.push(decibel(e / paso.to_f64())); agudo.push(decibel(a / paso.to_f64()))
+        i += paso
+    }
+    let n = db.len()
+    if n < 20 { return Sonido { volumen: -90.0, silencio: 100.0, golpes: [], cambios_con_golpe: 0.0, por_azar: 0.0 } }
+    let (callado, suma) = (0u64, 0.0f64)
+    for x in db { if x < -50.0 { callado += 1 }; suma += (x * 0.230258509).exp() }
+    let golpes: Vec<Golpe> = []
+    let ultimo = 0u64
+    for k in 6..n {
+        if db[k] < -42.0 { continue }
+        let sube = std.f64.max(salta(db, k), salta(agudo, k))
+        if sube < 12.0 { continue }
+        if golpes.len() > 0 && k - ultimo < 12 { continue }
+        golpes.push(Golpe { t: redondo(k.to_f64() * TRAMO), sube: redondo(sube) })
+        ultimo = k
+    }
+    let juntos = 0u64
+    for c in cam { for g in golpes { if (g.t - c.t).abs() <= 0.1 { juntos += 1; break } } }
+    // Con muchos golpes, algo cae cerca de cada corte sin que nadie lo haya puesto ahí: esa es la vara para comparar.
+    let cubre = 0u64
+    for k in 0..n { for g in golpes { if (g.t - k.to_f64() * TRAMO).abs() <= 0.1 { cubre += 1; break } } }
+    Sonido {
+        volumen: redondo(decibel(suma / n.to_f64())), silencio: redondo(callado.to_f64() * 100.0 / n.to_f64()), golpes
+        cambios_con_golpe: if cam.len() == 0 { 0.0 } else { redondo(juntos.to_f64() * 100.0 / cam.len().to_f64()) }
+        por_azar: redondo(cubre.to_f64() * 100.0 / n.to_f64())
+    }
+}
+
+fn decibel(p: f64) -> f64 { 10.0 * (p + 0.000000001).log10() }
+
+/// Cuánto sube el tramo `k` sobre lo más fuerte de los 50 ms de antes.
+fn salta(v: Vec<f64>, k: u64) -> f64 {
+    let alto: f64 = -90.0
+    for j in k - 5..k { alto = std.f64.max(alto, v[j]) }
+    v[k] - alto
+}
+
+/// Un WAV de un canal y 16 bits, para mandarlo a transcribir.
+pub fn wav(m: Vec<f32>, hz: u64) -> Vec<u8> {
+    let largo = m.len() * 2
+    let out = Vec.with_capacity_u8(largo + 44)
+    out.push_bytes(std.bytes.of_str("RIFF")); pon(mut out, largo + 36, 4); out.push_bytes(std.bytes.of_str("WAVEfmt "))
+    pon(mut out, 16, 4); pon(mut out, 1, 2); pon(mut out, 1, 2); pon(mut out, hz, 4); pon(mut out, hz * 2, 4); pon(mut out, 2, 2); pon(mut out, 16, 2)
+    out.push_bytes(std.bytes.of_str("data")); pon(mut out, largo, 4)
+    for x in m { let v = (std.f32.min(std.f32.max(x, -1.0), 1.0) * 32767.0).to_i32(); pon(mut out, (v + 65536).to_u64() & 65535, 2) }
+    out
+}
+
+fn pon(mut out: Vec<u8>, v: u64, n: u64) { for i in 0..n { out.push(((v >> (i * 8)) & 255).to_u8()) } }

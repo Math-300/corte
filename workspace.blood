@@ -1,0 +1,8 @@
+Workspace {
+    members: ["motor/geom", "motor/font", "motor/gfx", "motor/h264", "motor/sound", "motor/lee_h264", "motor/lee_hevc", "motor/lee_aac", "motor/lee_mp4", "sonido", "app", "leer", "mirar", "cola", "mesa", "panel", "orden"]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}

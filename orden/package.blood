@@ -1,0 +1,21 @@
+/// El programa `corte`: la línea de comandos sobre el motor.
+Package {
+    name: "orden"
+    version: "0.1.0"
+    src: "."
+    entry: "orden.main"
+    deps: [
+        Dep { name: "corte" }
+        Dep { name: "cola" }
+        Dep { name: "mesa" }
+        Dep { name: "mirar" }
+        Dep { name: "sonido" }
+        Dep { name: "leer" }
+        Dep { name: "kilat.font" }
+        Dep { name: "kilat.gfx" }
+        Dep { name: "kilat.h264" }
+        Dep { name: "korotkoff" }
+        Dep { name: "image", source: .Blood }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

@@ -1,0 +1,147 @@
+/// La hoja de sonido: qué suena, en qué cuadro y por qué escena. Cada pieza declara sus golpes donde calcula su movimiento
+/// (`Lienzo.suena`, con las mismas cuentas que dibuja); aquí pasan a tiempo del video y se aplican las reglas de buen gusto.
+namespace corte
+
+/// Lo que declara una pieza, con su propio reloj. `peso` decide quién se queda si dos caen juntos; una `serie` (tecleo, tics) no estorba a nadie.
+pub struct Pista { pub t: f32, pub cual: str, pub peso: u64, pub serie: bool, pub tono: f32 }
+/// Un efecto ya puesto en el video.
+pub struct Puesto { pub t: f32, pub escena: u64, pub cual: str, pub peso: u64, pub serie: bool, pub tono: f32, pub toma: u64 }
+
+/// Lo que crece o se dibuja desde cero todavía no se ve en su primer instante: suena un momento después.
+const ASOMA: f32 = 0.04
+/// Lo que separa dos golpes, y dos de una serie.
+priv const SEPARA: f32 = 0.25
+priv const SEPARA_SERIE: f32 = 0.045
+
+/// El primer cuadro, en segundos, que muestra algo de una escena que empieza en `desde`, pasados `va` segundos.
+priv fn cuadro_en(desde: f32, va: f32) -> f32 { std.f32.ceil((desde + va) * CUADROS.to_f32() - 0.02) / CUADROS.to_f32() }
+
+/// Con qué entra cada transición, y en qué momento va a toda velocidad.
+priv fn de_entrada(entra: str) -> (str, f32, f32) {
+    if entra == "empuje" { return ("barrido-rapido", 1.0, CAMBIO / 2.0) }
+    if entra == "circulo" { return ("barrido-grande", 1.0, CAMBIO / 2.0) }
+    if entra == "persiana" { return ("papel", 1.0, 0.2) }
+    if entra == "acerca" { return ("acercar", 1.0, CAMBIO / 2.0) }
+    ("barrido", 1.0, CAMBIO / 2.0)
+}
+
+/// Los golpes de una escena en tiempo del video, todavía sin las reglas.
+priv fn de_escena(p: Plan, est: Estilo, mut l: Lienzo, i: u64, desde: f32) -> Vec<Puesto> {
+    let e = p.escenas[i].clone()
+    let out: Vec<Puesto> = []
+    if e.sonido == "no" { return out }
+    l.limpia()
+    l.oye = true
+    l.pistas = []
+    p.pinta(mut l, est, i, 0.0)
+    l.oye = false
+    let (espera, piso) = p.reloj(i)
+    for q in l.pistas {
+        // Una pieza que espera a la transición ya muestra quieto lo de antes de arrancar: ese golpe lo da el cambio.
+        if espera > 0.0 && q.t <= piso { continue }
+        let va = std.num.max(q.t - ADELANTO + espera, 0.0)
+        if va > e.dura { continue }
+        out.push(Puesto { t: cuadro_en(desde, va), escena: i + 1, cual: "${q.cual}", peso: q.peso, serie: q.serie, tono: q.tono, toma: 0 })
+    }
+    l.pistas = []
+    let (cual, tono, va) = de_entrada(e.entra)
+    let cambio = Puesto { t: cuadro_en(desde, va), escena: i + 1, cual: "$cual", peso: 3, serie: false, tono, toma: 0 }
+    if e.sonido != "auto" {
+        let t = if clave(out) is .Some(k) { out[k].t } else if p.cambia(i) { cambio.t } else { cuadro_en(desde, 0.0) }
+        return [Puesto { t, escena: i + 1, cual: "${e.sonido}", peso: 5, serie: false, tono: 1.0, toma: 0 }]
+    }
+    if p.cambia(i) { out.push(move cambio) }
+    out
+}
+
+/// El momento clave de una escena: el golpe de más peso y, a igualdad, el primero. La antesala no cuenta.
+priv fn clave(v: Vec<Puesto>) -> Option<u64> {
+    let mejor: Option<u64> = .None
+    for i in 0..v.len() {
+        if v[i].cual == "subida" { continue }
+        let gana = if mejor is .Some(k) { v[i].peso > v[k].peso || (v[i].peso == v[k].peso && v[i].t < v[k].t) } else { true }
+        if gana { mejor = .Some(i) }
+    }
+    mejor
+}
+
+/// ¿Cabe al lado de los que ya están? Las series solo miran a las series y la antesala, a las antesalas.
+priv fn cabe(si: Vec<Puesto>, x: Puesto) -> bool {
+    let separa = if x.serie { SEPARA_SERIE } else { SEPARA }
+    for a in si {
+        if a.serie != x.serie || (a.cual == "subida") != (x.cual == "subida") { continue }
+        if std.f32.abs(a.t - x.t) < separa - 0.001 { return false }
+    }
+    true
+}
+/// Se queda lo de más peso, en orden de llegada: dos golpes nunca caen a menos de un cuarto de segundo.
+priv fn escoge(v: Vec<Puesto>) -> Vec<Puesto> {
+    let si: Vec<Puesto> = []
+    let peso: u64 = 5
+    while peso > 0 {
+        for x in v { if x.peso == peso && cabe(si, x) { si.push(x.clone()) } }
+        peso -= 1
+    }
+    si.sort_by_key { x => std.f32.round(x.t * CUADROS.to_f32()).to_u64() }
+    si
+}
+/// El mismo efecto nunca suena idéntico dos veces seguidas: cambia la toma y, si hace falta, el tono.
+priv fn varia(mut v: Vec<Puesto>) {
+    let cuales: Vec<str> = []
+    let tonos: Vec<f32> = []
+    let veces: Vec<u64> = []
+    for i in 0..v.len() {
+        let k: u64 = 0
+        while k < cuales.len() && cuales[k] != v[i].cual { k += 1 }
+        if k == cuales.len() { cuales.push("${v[i].cual}"); tonos.push(v[i].tono); veces.push(0); continue }
+        if std.f32.abs(v[i].tono - tonos[k]) < 0.03 { v[i].tono = v[i].tono * (if tonos[k] >= v[i].tono { 0.94 } else { 1.06 }) }
+        veces[k] += 1
+        v[i].toma = veces[k]
+        tonos[k] = v[i].tono
+    }
+}
+
+/// Todo lo que suena en el video, en orden.
+pub fn hoja_de_sonido(p: Plan, est: Estilo, mut l: Lienzo) -> Vec<Puesto> {
+    let todo: Vec<Puesto> = []
+    if p.sonido == "no" { return todo }
+    let desde: f32 = 0.0
+    for i in 0..p.escenas.len() {
+        for x in de_escena(p, est, mut l, i, desde) { todo.push(x.clone()) }
+        desde += p.escenas[i].dura
+    }
+    // Lo que cae después del último cuadro no se ve.
+    let dentro: Vec<Puesto> = []
+    for x in todo { if x.t < p.dura() - 0.02 { dentro.push(x.clone()) } }
+    let si = escoge(dentro)
+    varia(mut si)
+    si
+}
+
+priv fn puesto(t: f32, cual: str, peso: u64) -> Puesto { Puesto { t, escena: 1, cual: "$cual", peso, serie: false, tono: 1.0, toma: 0 } }
+priv fn de_serie(t: f32) -> Puesto { Puesto { t, escena: 1, cual: "tecla", peso: 1, serie: true, tono: 1.0, toma: 0 } }
+test "dos golpes no caen a menos de un cuarto de segundo y gana el de más peso; las series no estorban" {
+    let si = escoge([puesto(1.0, "pop", 2), puesto(1.2, "golpe-grave", 3), puesto(1.5, "clic", 1), puesto(1.6, "pop", 1), de_serie(1.2), de_serie(1.26), de_serie(1.28), puesto(1.2, "subida", 2)])
+    let dichos = ""
+    for x in si { if !x.serie { dichos = "$dichos ${x.cual}" } }
+    assert dichos == " golpe-grave subida clic"
+    let series: u64 = 0
+    for x in si { if x.serie { series += 1 } }
+    assert series == 2
+}
+test "el mismo efecto seguido cambia de tono o de toma" {
+    let v: Vec<Puesto> = [puesto(0.0, "pop", 1), puesto(1.0, "clic", 1), puesto(2.0, "pop", 1), puesto(3.0, "pop", 1), puesto(4.0, "pop", 1)]
+    varia(mut v)
+    assert v[0].tono == 1.0 && v[1].tono == 1.0 && v[1].toma == 0
+    assert v[2].tono != v[0].tono && v[3].tono != v[2].tono && v[4].tono != v[3].tono
+    assert v[2].toma == 1 && v[3].toma == 2 && v[4].toma == 3
+}
+test "el momento clave es el de más peso, y el primero si empatan" {
+    assert clave([puesto(0.5, "pop", 1), puesto(1.0, "subida", 4), puesto(2.0, "golpe-grave", 3), puesto(1.5, "acierto", 3)]) == .Some(3u64)
+    assert clave([]) is .None
+}
+test "un movimiento cae en el primer cuadro que lo muestra" {
+    assert cuadro_en(0.0, 0.0) == 0.0
+    assert cuadro_en(1.0, 0.5) == 1.5
+    assert std.f32.abs(cuadro_en(0.0, 0.51) - 16.0 / 30.0) < 0.0001
+}

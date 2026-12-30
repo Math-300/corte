@@ -1,0 +1,434 @@
+/// Las reglas de edición, comprobadas sobre el plan y sobre dónde queda cada letra. No hace falta dibujar un solo píxel.
+/// Una falta impide hacer el video. Un consejo solo avisa.
+namespace corte
+
+pub struct Hallazgo { pub falta: bool, pub escena: u64, pub que: str }
+
+priv const LETRA_MINIMA: f32 = 40.0
+/// Lo que cuesta de lectura un gesto que tapa el texto: entrar con una transición, o tachar.
+priv const PEAJE: f32 = 0.3
+priv const ESCENA_MAXIMA: f32 = 30.0
+/// Lo que tarda en decir una palabra quien habla muy deprisa. Con una grabación el ritmo lo pone la voz, que va más aprisa que la
+/// lectura en silencio (3,2 palabras por segundo en la toma de prueba): la regla de leer rechazaría a cualquiera que hable normal.
+priv const PALABRA_DICHA: f32 = 0.14
+/// Palabras por segundo que todavía se leen sin esfuerzo.
+priv const DE_CORRIDO: f32 = 4.5
+/// Más cerca que esto la imagen se ablanda y la cara no cabe.
+priv const ACERCADO_MAXIMO: f32 = 1.35
+
+// ponytail: el MP4 se arma entero en memoria. Tres minutos es lo que admiten Reels y Shorts; para más, escribirlo por partes.
+priv const DURA_MAXIMO: f32 = 180.0
+
+pub fn revisa(p: Plan, est: Estilo, mut l: Lienzo) -> Vec<Hallazgo> {
+    let out: Vec<Hallazgo> = []
+    if p.escenas.len() == 0 { falta(mut out, 0, "el plan no tiene escenas"); return out }
+    if p.sonido != "auto" && p.sonido != "no" { falta(mut out, 0, "no existe el sonido «${p.sonido}»: en el plan va «auto» o «no»") }
+    if p.subtitulo.len() > 0 && !tiene(subtitulos(), p.subtitulo) { falta(mut out, 0, "no existe el subtítulo «${p.subtitulo}»: usa uno de `corte catalogo`") }
+    if p.lugar.len() > 0 && !tiene(lugares(), p.lugar) { falta(mut out, 0, "no existe el lugar «${p.lugar}»: usa «centro» o «abajo»") }
+    if p.dura() > DURA_MAXIMO { falta(mut out, 0, "dura ${segundos(p.dura())} s y el tope son 180: haz varios videos o quita partes") }
+    let especiales: u64 = 0
+    l.repasa = true
+    for i in 0..p.escenas.len() {
+        let e = p.escenas[i]
+        let n = i + 1
+        if p.cambia(i) { especiales += 1 }
+        if i == 0 && e.entra != "corte" { consejo(mut out, n, "la primera escena no tiene de dónde entrar: «entra» no hace nada") }
+        if !e.se_ve() && i >= 2 && p.escenas[i - 1].pieza == e.pieza && p.escenas[i - 2].pieza == e.pieza { consejo(mut out, n, "tercera «${e.pieza}» seguida: cambia de pieza") }
+        if !e.se_ve() && i >= 2 && !p.escenas[i - 1].se_ve() && !p.escenas[i - 2].se_ve() && p.escenas[i - 1].suelo == e.suelo && p.escenas[i - 2].suelo == e.suelo { consejo(mut out, n, "tercera escena seguida con el mismo suelo") }
+        if e.toma.len() == 0 && e.pieza != "voz" && i > 0 && i + 1 < p.escenas.len() && p.escenas[i - 1].toma.len() > 0 && p.escenas[i + 1].toma.len() > 0 { consejo(mut out, n, "aquí se calla quien habla: para que su voz siga debajo de «${e.pieza}», ponle toma y desde") }
+        let antes = out.len()
+        de_grabacion(p, i, mut out)
+        if out.len() > antes { continue }
+        contenido(e, n, mut out)
+        a_tiempo(e, n, mut out)
+        let muda = grabada(e, n, l.cintas, mut out)
+        // Con el contenido mal no hay nada que mirar.
+        if out.len() > antes { continue }
+        // Leer: tres décimas por palabra y medio segundo para que el ojo llegue.
+        let m = palabras(e)
+        let pide = if e.se_ve() { PALABRA_DICHA * m.to_f32() } else { 0.5 + 0.3 * m.to_f32() + (if p.cambia(i) { PEAJE } else { 0.0 }) + (if e.pieza == "tacha" { PEAJE } else { 0.0 }) }
+        if muda { consejo(mut out, n, "la grabación no trae sonido: la escena sale callada") }
+        if e.horas.len() > 0 { a_su_hora(p, i, e.toma.len() > 0 && !muda, mut out) }
+        else if m > 0 && e.dura + 0.01 < pide { falta(mut out, n, "dura ${segundos(e.dura)} s y sus $m palabras piden ${segundos(pide)} s") }
+        titulado(p, i, mut out)
+        if mucha_cara(p, i) { consejo(mut out, n, "van más de 12 s seguidos de la persona sola: ponle encima una pieza que muestre lo que dice") }
+        if e.tapa() { for s in p.partidas(i) { consejo(mut out, n, "corta «$s» a la mitad: mueve desde o dura") } }
+        if quieta(e) > 6.0 { consejo(mut out, n, if e.cuando.len() > 0 { "pasan más de 6 s sin que entre nada: pártela en dos" } else { "dura más de 6 s: pártela en dos" }) }
+        quietos(p, est, mut l, i, mut out)
+    }
+    l.repasa = false
+    if p.escenas[0].dura > 3.0 { consejo(mut out, 1, "el gancho pasa de 3 s") }
+    if especiales > std.num.max(p.escenas.len() / 3, 1) { consejo(mut out, 0, "$especiales transiciones especiales: guárdalas para los cambios de tema") }
+    out
+}
+
+/// Lo que pide una escena que sigue a una grabación.
+priv fn de_grabacion(p: Plan, i: u64, mut out: Vec<Hallazgo>) {
+    let e = p.escenas[i]
+    let sigue = e.pieza == "voz" && p.palabras.len() > 0
+    if !(e.desde >= 0.0) { falta(mut out, i + 1, "desde tiene que ser 0 o más") }
+    else if e.desde > 0.0 && !sigue && e.toma.len() == 0 { falta(mut out, i + 1, "aquí desde no hace nada: es el segundo de la grabación donde empieza la escena, y pide toma, o palabras en el plan") }
+    else if sigue && e.horas.len() == 0 {
+        if e.texto.len() > 0 { falta(mut out, i + 1, "sobra el texto: lo que dice sale de «${p.palabras}»") }
+        else { falta(mut out, i + 1, "en la grabación no empieza ninguna palabra entre ${segundos(e.desde)} y ${segundos(e.desde + e.dura)} s") }
+    }
+}
+/// Con la voz de verdad el tiempo de lectura no se exige, porque lo manda quien habla: solo se avisa. Si además `se_oye`,
+/// el subtítulo acompaña a la voz y lo deprisa que hable no se puede cambiar editando: no se avisa.
+priv fn a_su_hora(p: Plan, i: u64, se_oye: bool, mut out: Vec<Hallazgo>) {
+    let e = p.escenas[i]
+    let u = e.horas.len()
+    let van = u.to_f32() / std.num.max(std.num.min(e.horas[u - 1].a, e.dura) - e.horas[0].de, 1.0)
+    if !se_oye && van > DE_CORRIDO { consejo(mut out, i + 1, "habla a ${segundos(van)} palabras por segundo: a más de ${segundos(DE_CORRIDO)} cuesta leerlas") }
+    for s in p.partidas(i) { consejo(mut out, i + 1, "corta «$s» a la mitad: mueve desde o dura") }
+}
+
+priv fn falta(mut out: Vec<Hallazgo>, escena: u64, que: str) { out.push(Hallazgo { falta: true, escena, que: "$que" }) }
+priv fn consejo(mut out: Vec<Hallazgo>, escena: u64, que: str) { out.push(Hallazgo { falta: false, escena, que: "$que" }) }
+priv fn segundos(t: f32) -> str { escribe(t.to_f64(), 1) }
+pub fn tiene(v: Vec<str>, s: str) -> bool {
+    for x in v { if x == s { return true } }
+    false
+}
+
+/// Lo que acepta una pieza. `texto` y `resalta`: 0 no lo usa, 1 si se quiere, 2 obligatorio. De `lineas` y `datos`, cuántos.
+@derive(Copy)
+struct Pide { texto: u64, lineas: [u64; 2], datos: [u64; 2], resalta: u64 }
+priv fn pide(pieza: str) -> Option<Pide> {
+    let nada: [u64; 2] = [0, 0]
+    if pieza == "golpe" || pieza == "cita" { return .Some(Pide { texto: 2, lineas: nada, datos: nada, resalta: 1 }) }
+    if pieza == "voz" { return .Some(Pide { texto: 2, lineas: nada, datos: nada, resalta: 1 }) }
+    if pieza == "cinta" { return .Some(Pide { texto: 2, lineas: nada, datos: nada, resalta: 0 }) }
+    if pieza == "cifra" { return .Some(Pide { texto: 0, lineas: nada, datos: [1, 1], resalta: 0 }) }
+    if pieza == "barras" { return .Some(Pide { texto: 1, lineas: nada, datos: [2, 8], resalta: 1 }) }
+    if pieza == "curva" { return .Some(Pide { texto: 1, lineas: nada, datos: [2, 8], resalta: 0 }) }
+    if pieza == "lista" { return .Some(Pide { texto: 0, lineas: [1, 8], datos: nada, resalta: 0 }) }
+    if pieza == "versus" { return .Some(Pide { texto: 0, lineas: [2, 2], datos: nada, resalta: 2 }) }
+    if pieza == "tacha" { return .Some(Pide { texto: 0, lineas: [2, 2], datos: nada, resalta: 0 }) }
+    if pieza == "buscador" { return .Some(Pide { texto: 2, lineas: [0, 3], datos: nada, resalta: 1 }) }
+    if pieza == "apilado" || pieza == "chat" || pieza == "avisos" || pieza == "pasos" || pieza == "tarjetas" { return .Some(Pide { texto: 0, lineas: [1, 8], datos: nada, resalta: 1 }) }
+    .None
+}
+priv fn cuantos(de: [u64; 2]) -> str { if de[0] == de[1] { "${de[0]}" } else { "de ${de[0]} a ${de[1]}" } }
+
+/// La grabación de una escena: que exista, se pueda leer y alcance. Devuelve si no trae sonido.
+priv fn grabada(e: Escena, n: u64, cintas: Vec<Cinta>, mut out: Vec<Hallazgo>) -> bool {
+    if e.toma.len() == 0 {
+        if e.encuadre != "lleno" || e.mira != 0.0 { falta(mut out, n, "encuadre y mira piden una toma") }
+        return false
+    }
+    if e.tapa() && (e.encuadre != "lleno" || e.mira != 0.0) { falta(mut out, n, "«${e.pieza}» tapa la grabación: quita encuadre y mira") }
+    if !tiene(encuadres(), e.encuadre) { falta(mut out, n, "no existe el encuadre «${e.encuadre}»: usa «lleno» o «entero»") }
+    if !(e.mira >= -1.0 && e.mira <= 1.0) { falta(mut out, n, "mira va de -1 (la izquierda) a 1 (la derecha)") }
+    if e.se_ve() && e.suelo != "base" && e.encuadre != "entero" { falta(mut out, n, "el suelo no se ve debajo de una toma: quita «suelo»") }
+    if e.lugar == "centro" && e.titulo.len() > 0 && e.se_ve() { falta(mut out, n, "con título el subtítulo va abajo: quita «lugar»") }
+    if e.lugar == "centro" && e.encuadre == "entero" { falta(mut out, n, "con la toma entera el subtítulo va abajo: quita «lugar»") }
+    let .Some(i) = cinta_en(cintas, e.toma) else { return false }
+    if cintas[i].falla.len() > 0 { falta(mut out, n, "la toma «${e.toma}»: ${cintas[i].falla}"); return false }
+    // Se perdona medio cuadro: es redondeo.
+    let fin = e.desde.to_f64() + e.dura.to_f64()
+    if fin > cintas[i].dura + 0.017 { falta(mut out, n, "pide hasta el segundo ${escribe(std.f64.min(fin, 1000000.0), 1)} y la grabación dura ${escribe(cintas[i].dura, 1)} s") }
+    !cintas[i].con_sonido
+}
+
+/// Lo que le falta a una escena para dibujarse, o lo que la pieza dejaría fuera sin decir nada.
+priv fn contenido(e: Escena, n: u64, mut out: Vec<Hallazgo>) {
+    if !tiene(suelos(), e.suelo) { falta(mut out, n, "no existe el suelo «${e.suelo}»") }
+    if !tiene(entradas(), e.entra) { falta(mut out, n, "no existe la entrada «${e.entra}»") }
+    if e.subtitulo.len() > 0 {
+        if !tiene(subtitulos(), e.subtitulo) { falta(mut out, n, "no existe el subtítulo «${e.subtitulo}»: usa uno de `corte catalogo`") }
+        else if e.pieza != "voz" { falta(mut out, n, "«${e.pieza}» no usa subtitulo: solo la pieza «voz»") }
+    }
+    if e.lugar.len() > 0 {
+        if !tiene(lugares(), e.lugar) { falta(mut out, n, "no existe el lugar «${e.lugar}»: usa «centro» o «abajo»") }
+        else if e.pieza != "voz" { falta(mut out, n, "«${e.pieza}» no usa lugar: solo la pieza «voz»") }
+    }
+    if !(e.cerca >= 1.0 && e.cerca <= ACERCADO_MAXIMO) { falta(mut out, n, "cerca va de 1,0 (la toma entera) a 1,35") }
+    else if e.cerca > 1.0 && (e.pieza != "voz" || e.toma.len() == 0) { falta(mut out, n, "aquí cerca no hace nada: acerca la toma de una escena «voz»") }
+    if e.sonido != "auto" && e.sonido != "no" && sonido.ficha(e.sonido) is .None { falta(mut out, n, "no existe el sonido «${e.sonido}»: usa «auto», «no» o uno de `corte catalogo`") }
+    if !(e.dura >= 0.3 && e.dura <= ESCENA_MAXIMA) { falta(mut out, n, "dura tiene que ir de 0,3 a 30 segundos") }
+    let .Some(q) = pide(e.pieza) else { falta(mut out, n, "no existe la pieza «${e.pieza}»"); return }
+    if q.texto == 2 && e.texto.len() == 0 { falta(mut out, n, "«${e.pieza}» pide texto") }
+    if q.texto == 0 && e.texto.len() > 0 { falta(mut out, n, "«${e.pieza}» no usa texto") }
+    if e.lineas.len() < q.lineas[0] || e.lineas.len() > q.lineas[1] {
+        if q.lineas[1] == 0 { falta(mut out, n, "«${e.pieza}» no usa lineas") } else { falta(mut out, n, "«${e.pieza}» pide ${cuantos(q.lineas)} lineas y trae ${e.lineas.len()}") }
+    }
+    if e.datos.len() < q.datos[0] || e.datos.len() > q.datos[1] {
+        if q.datos[1] == 0 { falta(mut out, n, "«${e.pieza}» no usa datos") } else { falta(mut out, n, "«${e.pieza}» pide ${cuantos(q.datos)} en datos y trae ${e.datos.len()}") }
+    }
+    for r in e.lineas { if r.len() == 0 { falta(mut out, n, "hay un renglón vacío en lineas") } }
+    let mayor: f64 = 0.0
+    for d in e.datos {
+        mayor = std.num.max(mayor, d.valor)
+        if !exacto(d.valor) { falta(mut out, n, "un valor no se puede escribir tal cual: hasta un billón y con dos decimales como mucho") }
+        if e.pieza == "barras" && d.valor < 0.0 { falta(mut out, n, "«barras» no dibuja negativos: usa «curva»") }
+    }
+    if e.pieza == "barras" && e.datos.len() > 0 && mayor <= 0.0 { falta(mut out, n, "«barras» pide algún valor mayor que cero") }
+    let todo = "${e.texto}"
+    for r in e.lineas { todo = "$todo $r" }
+    for d in e.datos { todo = "$todo ${d.nombre} ${d.unidad}" }
+    if invisible(todo) { falta(mut out, n, "la fuente no tiene uno de los signos: hay una tilde suelta o un signo invisible") }
+    if e.pieza == "apilado" && e.lineas.len() > 0 && e.lineas.len() <= 2 {
+        let ps = palabras_de(e.lineas[0])
+        if ps.len() > 1 && pide_unidad(ps[0]) { consejo(mut out, n, "«${e.lineas[0]}» es una cantidad: con la pieza «cifra» el número llena la escena") }
+    }
+    if q.resalta == 0 && e.resalta.len() > 0 { falta(mut out, n, "«${e.pieza}» no usa resalta") }
+    if q.resalta == 2 && e.resalta.len() == 0 { falta(mut out, n, "«${e.pieza}» pide resalta: cuál de las dos gana") }
+    if q.resalta > 0 && e.resalta.len() > 0 && !aparece(e) { falta(mut out, n, "«${e.resalta}» no está en la escena: resalta se copia del texto o de un renglón entero") }
+}
+priv fn aparece(e: Escena) -> bool {
+    if e.pieza == "golpe" || e.pieza == "cita" || e.pieza == "voz" {
+        for m in marcadas(palabras_de(e.texto), e.resalta) { if m { return true } }
+        return false
+    }
+    for r in e.lineas { if r == e.resalta { return true } }
+    for d in e.datos { if d.nombre == e.resalta { return true } }
+    false
+}
+
+/// El título: corto, sobre una grabación que se ve, y en pantalla lo que se tarda en leerlo. Repetido en la escena de al lado, sigue puesto.
+priv fn titulado(p: Plan, i: u64, mut out: Vec<Hallazgo>) {
+    let e = p.escenas[i]
+    if e.titulo.len() == 0 { return }
+    let m = palabras_de(e.titulo).len()
+    if !e.se_ve() { falta(mut out, i + 1, "titulo va sobre la grabación: solo en una escena «voz» con toma"); return }
+    if m == 0 || m > 8 || e.titulo.len() > 48 { falta(mut out, i + 1, "el título tiene $m palabras y ${e.titulo.len()} letras: hasta 8 palabras y 48 letras, y mejor cuatro o cinco"); return }
+    let ve = e.dura
+    if i > 0 && p.escenas[i - 1].se_ve() && p.escenas[i - 1].titulo == e.titulo { ve += p.escenas[i - 1].dura }
+    if i + 1 < p.escenas.len() && p.escenas[i + 1].se_ve() && p.escenas[i + 1].titulo == e.titulo { ve += p.escenas[i + 1].dura }
+    let pide = 0.5 + 0.3 * m.to_f32()
+    if ve + 0.01 < pide { falta(mut out, i + 1, "el título se ve ${segundos(ve)} s y pide ${segundos(pide)}: acórtalo o repítelo igual en la escena siguiente") }
+}
+
+/// Segundos seguidos que aguanta la persona sola en pantalla.
+priv const CARA: f32 = 12.0
+/// ¿Es en la escena `i` donde la persona sola pasa de `CARA`? Solo una vez por tramo.
+priv fn mucha_cara(p: Plan, i: u64) -> bool {
+    if !p.escenas[i].se_ve() { return false }
+    let van: f32 = 0.0
+    let j = i
+    while j > 0 && p.escenas[j - 1].se_ve() { j -= 1; van += p.escenas[j].dura }
+    van <= CARA && van + p.escenas[i].dura > CARA
+}
+
+/// Lo más que pasa la escena sin que entre nada: entera o, con `cuando`, el hueco más largo entre líneas.
+priv fn quieta(e: Escena) -> f32 {
+    if e.cuando.len() == 0 { return e.dura }
+    let antes: f32 = 0.0
+    let mayor: f32 = 0.0
+    for i in 0..e.cuando.len() { let s = e.sale(i, 0.0, 0.0); mayor = std.num.max(mayor, s - antes); antes = s }
+    std.num.max(mayor, e.dura - antes)
+}
+
+/// Las piezas que saben esperar a la voz en cada línea.
+priv fn con_cuando() -> Vec<str> { ["lista", "chat", "avisos", "pasos", "tarjetas", "versus", "tacha"] }
+/// `cuando` lleva un segundo por línea, en orden y dentro de la escena.
+priv fn a_tiempo(e: Escena, n: u64, mut out: Vec<Hallazgo>) {
+    if e.cuando.len() == 0 {
+        if e.tapa() && e.lineas.len() > 1 && tiene(con_cuando(), e.pieza) { consejo(mut out, n, "las líneas entran a compás, no con la voz: pon en cuando el segundo de la grabación en que se dice cada una") }
+        return
+    }
+    if !tiene(con_cuando(), e.pieza) { falta(mut out, n, "cuando no hace nada en «${e.pieza}»: va en lista, chat, avisos, pasos, tarjetas, versus y tacha"); return }
+    if e.cuando.len() != e.lineas.len() { falta(mut out, n, "cuando trae ${e.cuando.len()} segundos y hay ${e.lineas.len()} líneas: va uno por línea"); return }
+    let de = if e.toma.len() > 0 { e.desde } else { 0.0 }
+    let antes = de - 0.05
+    for i in 0..e.cuando.len() {
+        let s = e.cuando[i]
+        if !(s >= antes && s < de + e.dura) { falta(mut out, n, "cuando: la línea ${i + 1} entra en el segundo ${segundos(s)}. Van en orden y dentro de la escena, de ${segundos(de)} a ${segundos(de + e.dura)}"); return }
+        antes = s
+    }
+}
+
+/// Las palabras que hay que leer. El muro de `cinta` es textura: se cuenta una vez.
+priv fn palabras(e: Escena) -> u64 {
+    let n = palabras_de(e.texto).len()
+    for r in e.lineas { n += palabras_de(r).len() }
+    for d in e.datos { n += palabras_de(d.nombre).len() + 1 }
+    n
+}
+/// Lo que el espectador tiene que alcanzar a ver quieto, palabra por palabra.
+priv fn esperadas(e: Escena) -> Vec<str> {
+    if e.pieza == "cinta" { return [] }
+    let todo = "${e.titulo} ${e.texto}"
+    for r in e.lineas { todo = "$todo $r" }
+    for i in 0..e.datos.len() {
+        let d = e.datos[i]
+        todo = "$todo ${d.nombre}"
+        if e.pieza == "cifra" { todo = "$todo ${numero(d.valor)} ${d.unidad}" }
+        if e.pieza == "barras" { todo = "$todo ${numero(d.valor)}" }
+    }
+    sueltas(todo)
+}
+priv fn sueltas(texto: str) -> Vec<str> { palabras_de(texto.replace("\u{a0}", " ")) }
+
+/// Mira la escena veinte veces por segundo. Un texto que no se movió en dos miradas seguidas está para leerse, y se le exige todo.
+priv fn quietos(p: Plan, est: Estilo, mut l: Lienzo, i: u64, mut out: Vec<Hallazgo>) {
+    let e = p.escenas[i]
+    let n = i + 1
+    let bajo = sitio(p.lugar_de(i)).bajo
+    let (vieja, antes): (Vec<Marca>, Vec<Marca>) = ([], [])
+    let dichas: Vec<str> = []
+    let leidos: Vec<str> = []
+    let vistas: Vec<str> = []
+    l.sin_letra = []
+    let j: u64 = 0
+    while j.to_f32() * 0.05 < e.dura - 0.001 {
+        p.escena(mut l, est, i, j.to_f32() * 0.05)
+        let ahora = std.mem.replace(mut l.marcas, [])
+        let firmes: Vec<u64> = []
+        for q in 0..ahora.len() { if estaba(antes, ahora[q]) && estaba(vieja, ahora[q]) { firmes.push(q) } }
+        for q in 0..firmes.len() {
+            let m = ahora[firmes[q]]
+            if !tiene(leidos, m.texto) {
+                leidos.push("${m.texto}")
+                for s in sueltas(m.texto) { vistas.push("$s") }
+            }
+            if m.al_aire && !tiene(dichas, "al aire") { dichas.push("al aire"); consejo(mut out, n, "el subtítulo cae sobre la imagen, fuera del velo: si el fondo es claro no se lee") }
+            if m.tam < LETRA_MINIMA { dile(mut out, mut dichas, n, "«${m.texto}» queda en ${m.tam.to_u64()} px y el mínimo es 40") }
+            if m.contraste < (if m.tam >= 80.0 { 3.0 } else { 4.5 }) { dile(mut out, mut dichas, n, "«${m.texto}» tiene contraste ${segundos(m.contraste)}") }
+            // La cursiva se asoma un poco a la izquierda, donde no hay nada que la tape.
+            pasa(mut out, mut dichas, n, m.texto, MARGEN - 20.0 - m.x, "por la izquierda")
+            pasa(mut out, mut dichas, n, m.texto, m.x + m.ancho - MARGEN - UTIL - 4.0, "por la derecha, donde TikTok e Instagram ponen sus botones")
+            pasa(mut out, mut dichas, n, m.texto, (if bajo && !m.rotulo { BARBILLA } else { TECHO }) - m.y, if bajo && !m.rotulo { "por arriba, sobre la cara" } else { "por arriba, bajo la barra" })
+            pasa(mut out, mut dichas, n, m.texto, m.y + m.alto - PISO, "por abajo, bajo la descripción")
+            for z in 0..q { if encima(ahora[firmes[z]], m) { dile(mut out, mut dichas, n, "«${ahora[firmes[z]].texto}» y «${m.texto}» se enciman") } }
+        }
+        vieja = antes
+        antes = ahora
+        j += 1
+    }
+    for s in l.sin_letra { falta(mut out, n, "la fuente no tiene «$s»") }
+    if l.sin_letra.len() > 0 { return }
+    // ponytail: una palabra repetida cuenta con verla una vez. Si algún día se escapa una, contar por posición.
+    let pierde = ""
+    let vuelan = fugaces(e)
+    for s in esperadas(e) {
+        if tiene(vistas, s) { continue }
+        // Se la lleva la propia voz: no es culpa de cómo está puesta.
+        if tiene(vuelan, s) { consejo(mut out, n, "«$s» se ve muy poco: suena y se va enseguida") } else { pierde = if pierde.len() == 0 { "«$s»" } else { "$pierde «$s»" } }
+    }
+    if pierde.len() > 0 { falta(mut out, n, "no llega a quedarse quieto para leerse: $pierde") }
+}
+priv fn fugaces(e: Escena) -> Vec<str> {
+    let out: Vec<str> = []
+    let ps = palabras_de(e.texto)
+    for k in 0..e.horas.len() { if es_fugaz(e.horas, k, e.dura) { for s in sueltas(ps[k]) { out.push("$s") } } }
+    out
+}
+priv fn dile(mut out: Vec<Hallazgo>, mut dichas: Vec<str>, n: u64, que: str) {
+    if tiene(dichas, que) { return }
+    dichas.push("$que")
+    falta(mut out, n, que)
+}
+/// Se perdona menos de un píxel: es redondeo.
+priv fn pasa(mut out: Vec<Hallazgo>, mut dichas: Vec<str>, n: u64, texto: str, cuanto: f32, donde: str) {
+    // La medida cambia por décimas de un cuadro a otro: se avisa una vez por texto y lado.
+    let cual = "$texto $donde"
+    if cuanto < 1.0 || tiene(dichas, cual) { return }
+    dichas.push(cual)
+    falta(mut out, n, "«$texto» se sale ${segundos(cuanto)} px $donde")
+}
+priv fn cerca(a: f32, b: f32, x: f32) -> bool { std.f32.abs(a - b) < x }
+priv fn estaba(v: Vec<Marca>, m: Marca) -> bool {
+    // Una letra grande se puede mover algo más sin que se note.
+    let x = 0.5 + m.tam * 0.004
+    for a in v { if a.texto == m.texto && cerca(a.x, m.x, x) && cerca(a.y, m.y, x) && cerca(a.ancho, m.ancho, x) { return true } }
+    false
+}
+/// Dos textos se enciman si se tocan las letras, no las cajas de sus renglones.
+priv fn encima(a: Marca, b: Marca) -> bool {
+    if !cruzan([a.x, a.y, a.x + a.ancho, a.y + a.alto], [b.x, b.y, b.x + b.ancho, b.y + b.alto]) { return false }
+    for q in a.cajas { for r in b.cajas { if cruzan(q, r) { return true } } }
+    false
+}
+priv fn cruzan(a: [f32; 4], b: [f32; 4]) -> bool { std.num.min(a[2], b[2]) - std.num.max(a[0], b[0]) > 4.0 && std.num.min(a[3], b[3]) - std.num.max(a[1], b[1]) > 4.0 }
+
+priv fn de_prueba(x: f32, y: f32) -> Marca { Marca { texto: "a", cajas: [[x, y, x + 200.0, y + 80.0]], x, y, ancho: 200.0, alto: 80.0, contraste: 9.0, tam: 100.0 } }
+test "dos textos que se tocan se notan y dos separados no" {
+    assert encima(de_prueba(100.0, 100.0), de_prueba(250.0, 150.0))
+    assert !encima(de_prueba(100.0, 100.0), de_prueba(100.0, 200.0))
+}
+test "las palabras se cuentan en todos los campos" {
+    let e = Escena { pieza: "lista", dura: 3.0, lineas: ["una idea", "por plano"], datos: [Dato { nombre: "gancho", valor: 2.0 }] }
+    assert palabras(e) == 6
+}
+test "la grabación tiene que alcanzar, y una pieza que la tapa no la encuadra" {
+    let cintas: Vec<Cinta> = [Cinta { ruta: "a.mp4", dura: 10.0, con_sonido: true }, Cinta { ruta: "rota.mp4", falla: "no existe el archivo" }]
+    let bien = Escena { pieza: "voz", dura: 4.0, texto: "hola", toma: "a.mp4", desde: 6.0 }
+    let out: Vec<Hallazgo> = []
+    assert !grabada(bien, 1, cintas, mut out) && out.len() == 0
+    assert !grabada(Escena { desde: 6.2, ..bien.clone() }, 1, cintas, mut out) && out.len() == 1 && out[0].que.contains("hasta el segundo 10,2 y la grabación dura 10,0 s")
+    assert !grabada(Escena { toma: "rota.mp4", ..bien.clone() }, 1, cintas, mut out) && out.len() == 2 && out[1].que.contains("no existe")
+    let tapa = Escena { pieza: "golpe", ..bien.clone() }
+    assert !grabada(tapa, 1, cintas, mut out) && out.len() == 2
+    assert !grabada(Escena { mira: 0.5, ..tapa.clone() }, 1, cintas, mut out) && out.len() == 3 && out[2].que.contains("tapa la grabación")
+}
+priv fn dice(e: Escena) -> str {
+    let out: Vec<Hallazgo> = []
+    contenido(e, 1, mut out)
+    if out.len() == 0 { "bien" } else { "${out[0].que}" }
+}
+test "cerca acepta de 1,0 a 1,35 y solo sobre una toma" {
+    let voz = Escena { pieza: "voz", dura: 2.0, texto: "hola", toma: "a.mp4" }
+    for x in [1.0f32, 1.12, 1.35] { assert dice(Escena { cerca: x, ..voz.clone() }) == "bien" }
+    for x in [0.9f32, 1.36, -1.0] { assert dice(Escena { cerca: x, ..voz.clone() }).contains("de 1,0") }
+    assert dice(Escena { cerca: 1.1, toma: "", ..voz.clone() }).contains("no hace nada")
+    assert dice(Escena { cerca: 1.1, pieza: "golpe", ..voz.clone() }).contains("no hace nada")
+}
+test "hablar deprisa solo se avisa cuando la voz no se oye" {
+    let p = Plan { estilo: "cobalto", escenas: [Escena { pieza: "voz", dura: 1.0, texto: "a b c d e f" }] }
+    for i in 0..6u64 { p.escenas[0].horas.push(Hora { de: i.to_f32() * 0.15, a: i.to_f32() * 0.15 + 0.15 }) }
+    let out: Vec<Hallazgo> = []
+    a_su_hora(p, 0, true, mut out)
+    assert out.len() == 0
+    a_su_hora(p, 0, false, mut out)
+    assert out.len() == 1 && out[0].que.contains("palabras por segundo")
+}
+priv fn con_titulo(titulo: str, dura: f32, sigue: str) -> str {
+    let base = Escena { pieza: "voz", dura, texto: "hola", toma: "a.mp4" }
+    let p = Plan { estilo: "cobalto", escenas: [Escena { titulo: "$titulo", ..base.clone() }, Escena { titulo: "$sigue", ..base.clone() }] }
+    let out: Vec<Hallazgo> = []
+    titulado(p, 0, mut out)
+    if out.len() == 0 { "bien" } else { "${out[0].que}" }
+}
+test "el título es corto, va sobre la grabación y se alcanza a leer" {
+    assert con_titulo("Así se ahoga una planta", 2.0, "") == "bien"
+    assert con_titulo("Así se ahoga una planta", 1.2, "").contains("pide 2")
+    assert con_titulo("Así se ahoga una planta", 1.2, "Así se ahoga una planta") == "bien"
+    assert con_titulo("una dos tres cuatro cinco seis siete ocho nueve", 9.0, "").contains("9 palabras")
+    let p = Plan { estilo: "cobalto", escenas: [Escena { pieza: "golpe", dura: 3.0, texto: "hola", titulo: "Hola" }] }
+    let out: Vec<Hallazgo> = []
+    titulado(p, 0, mut out)
+    assert out.len() == 1 && out[0].que.contains("sobre la grabación")
+}
+priv fn a_su_tiempo(e: Escena) -> str {
+    let out: Vec<Hallazgo> = []
+    a_tiempo(e, 1, mut out)
+    if out.len() == 0 { "bien" } else { "${out[0].que}" }
+}
+test "cuando lleva un segundo por línea, en orden y dentro de la escena" {
+    let e = Escena { pieza: "pasos", dura: 4.0, toma: "a.mp4", desde: 20.0, lineas: ["uno", "dos", "tres"] }
+    assert a_su_tiempo(e).contains("a compás")
+    assert a_su_tiempo(Escena { toma: "", ..e.clone() }) == "bien"
+    assert a_su_tiempo(Escena { cuando: [20.0, 21.5, 23.0], ..e.clone() }) == "bien"
+    assert a_su_tiempo(Escena { cuando: [20.0, 21.5], ..e.clone() }).contains("va uno por línea")
+    assert a_su_tiempo(Escena { cuando: [20.0, 23.0, 21.5], ..e.clone() }).contains("la línea 3")
+    assert a_su_tiempo(Escena { cuando: [0.0, 1.5, 3.0], ..e.clone() }).contains("la línea 1")
+    assert a_su_tiempo(Escena { cuando: [20.0, 21.5, 24.0], ..e.clone() }).contains("la línea 3")
+    assert a_su_tiempo(Escena { cuando: [20.0, 21.5, 23.0], pieza: "apilado", ..e.clone() }).contains("no hace nada")
+    assert quieta(e) == 4.0 && quieta(Escena { cuando: [20.0, 21.5, 23.0], ..e.clone() }) == 1.5
+    // Con la grabación, el reloj es el suyo; sin ella, el de la escena; sin `cuando`, a compás.
+    let con = Escena { cuando: [20.0, 21.5, 23.0], ..e.clone() }
+    assert con.sale(1, 0.1, 0.5) == 1.5
+    assert Escena { cuando: [0.0, 1.5, 3.0], toma: "", desde: 0.0, ..e.clone() }.sale(2, 0.1, 0.5) == 3.0
+    assert e.sale(2, 0.25, 0.5) == 1.25
+}
+test "toda pieza dice lo que acepta" {
+    for p in piezas() { assert pide(p) is .Some(_) }
+    assert pide("explosion") is .None
+}
+test "avisa una sola vez cuando la persona sale sola demasiado rato" {
+    let v = Escena { pieza: "voz", toma: "a.mp4", dura: 5.0 }
+    let p = Plan { estilo: "cobalto", escenas: [v.clone(), v.clone(), v.clone(), v.clone()] }
+    assert !mucha_cara(p, 1) && mucha_cara(p, 2) && !mucha_cara(p, 3)
+}

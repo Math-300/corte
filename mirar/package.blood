@@ -1,0 +1,15 @@
+/// Abre un video ya hecho y mide cómo está editado.
+Package {
+    name: "mirar"
+    version: "0.0.1"
+    src: "."
+    deps: [
+        Dep { name: "leer" }
+        Dep { name: "h264" }
+        Dep { name: "hevcdec" }
+        Dep { name: "korotkoff" }
+        Dep { name: "bloodstream" }
+        Dep { name: "kilat.gfx" }
+        Dep { name: "image", source: .Blood }
+    ]
+}

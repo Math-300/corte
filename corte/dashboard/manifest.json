@@ -1,0 +1,9 @@
+{
+  "name": "corte",
+  "label": "Corte",
+  "version": "0.1.0",
+  "description": "Datos de la mesa de edición de video Corte.",
+  "tab": { "hidden": true },
+  "entry": "index.js",
+  "api": "plugin_api.py"
+}

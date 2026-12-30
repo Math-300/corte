@@ -1,0 +1,150 @@
+/// La mesa de verdad: lo que llega de ella y lo que se le pide. Mientras no llegue ninguna, el panel sigue con la muestra.
+/// Lo que toca la persona se ve al instante y se guarda solo cuando deja de moverlo.
+namespace panel
+
+/// Lo que apunta la propia mesa, sin que nadie lo haya hecho.
+pub const LA_MESA: u64 = 98
+/// Cuánto quieto antes de guardar un cambio hecho a mano.
+const REPOSO_NS: u64 = 400000000
+/// Planes anteriores que se tienen a mano para comparar; los demás están en disco.
+const VISTOS: u64 = 40
+
+fn piel(i: u64) -> u32 {
+    let todas: Vec<u32> = [0xF3DDB3, 0xBFE3F2, 0xF4C3B2, 0xD8CCF7, 0xCBEBC2, 0xF7D6E6, 0xC7D8F5, 0xEBD9C2, 0xC4EBE3, 0xE6E3B8]
+    todas[i % todas.len()]
+}
+fn oficio_de(n: str) -> u64 {
+    let todos = mesa.oficios()
+    for i in 0..todos.len() { if todos[i] == n { return i } }
+    1
+}
+
+/// Los pedidos salen en orden y de a uno: el siguiente espera la respuesta del anterior.
+fn Panel.manda(mut p: Panel, x: mesa.Pedido) {
+    if !p.viva { return }
+    p.esperan.push(if x.orden == "escribe" { x.id } else { cola.NADIE })
+    p.salen.push(std.json.encode(x))
+}
+
+/// Lo que contestó la mesa.
+fn Panel.llega(mut p: Panel, r: mesa.Respuesta) {
+    if r.mesa is .Some(m) { p.pone(m); return }
+    let id = saca(mut p.esperan, 0) ?? cola.NADIE
+    if id < p.videos.len() {
+        p.videos[id].enviando = false
+        if r.video is .Some(x) { p.videos[id].version = x.version }
+        // Alguien escribió primero: manda la persona, y lo del editor queda en el historial.
+        if r.choque { p.videos[id].sucio = true }
+        else if !r.bien { p.videos[id].version = cola.NADIE }
+    }
+    if !r.bien && !r.choque { p.aviso = "${r.dice}" }
+}
+
+fn Panel.pone(mut p: Panel, m: mesa.Mesa) {
+    if !p.viva {
+        p.videos = []
+        p.abierto = 0
+        p.vista = .Sala
+        p.anda = false
+        p.suena = []
+        p.viva = true
+    }
+    p.visto = m.rev
+    p.fila = m.fila.clone()
+    p.trabaja = !m.fila.pausa
+    p.editores = []
+    for i in 0..m.editores.len() {
+        p.editores.push(Editor { nombre: "${m.editores[i].nombre}", piel: piel(i), vivo: m.ahora <= m.editores[i].visto + cola.SILENCIO_MS })
+    }
+    for v in m.videos { p.trae(v) }
+    if p.abierto < m.videos.len() && m.videos[p.abierto].retirado {
+        p.vista = .Sala
+        for v in m.videos { if !v.retirado { p.abierto = v.id } }
+    }
+}
+
+fn Panel.trae(mut p: Panel, v: mesa.Video) {
+    let id = v.id
+    let nuevo = id >= p.videos.len()
+    if nuevo {
+        p.videos.push(Video { nombre: "", pide: "", plan: corte.Plan { estilo: "${v.plan.estilo}", escenas: [] }, pasos: [], diario: [], puestos: [], avisos: [], manos: [], version: cola.NADIE })
+    }
+    let oficio = oficio_de(v.oficio)
+    p.videos[id].nombre = "${v.nombre}"
+    p.videos[id].pide = "${v.pide}"
+    p.videos[id].salida = "${v.salida}"
+    p.videos[id].avance = v.hecho.to_f32() / 100.0
+    if p.videos[id].escena != v.escena { p.videos[id].mira = 0.0 }
+    p.videos[id].va = "${v.va}"
+    p.videos[id].oficio = oficio
+    p.videos[id].escena = v.escena
+    let cambio = v.version != p.videos[id].version
+    p.videos[id].brilla = cambio && !nuevo
+    if p.videos[id].sucio || p.videos[id].enviando {
+        if cambio && !p.videos[id].enviando { p.videos[id].version = v.version; p.aviso = "Un editor cambió esto al mismo tiempo. Queda lo suyo; lo de él está en el historial" }
+        return
+    }
+    if cambio {
+        let antes = p.videos[id].plan.clone()
+        let desde = p.videos[id].version
+        p.videos[id].plan = v.plan.clone()
+        p.videos[id].version = v.version
+        let manos: Vec<u64> = []
+        for i in 0..v.plan.escenas.len() {
+            let igual = i < antes.escenas.len() && std.json.encode(antes.escenas[i]) == std.json.encode(v.plan.escenas[i])
+            manos.push(if igual && i < p.videos[id].manos.len() { p.videos[id].manos[i] } else { oficio })
+        }
+        if desde == cola.NADIE { for n in v.diario { if n.escena > 0 && n.escena <= manos.len() { manos[n.escena - 1] = if n.quien == "" { USTED } else { oficio_de(n.oficio) } } } }
+        p.videos[id].manos = move manos
+        if desde != cola.NADIE { p.videos[id].recuerda(desde, antes) }
+        p.refresca(id)
+    }
+    p.videos[id].cuenta_historia(v)
+    // Las reglas las corrió el programa, que sí tiene la grabación y sus palabras.
+    p.videos[id].avisos = []
+    for a in v.avisos { p.videos[id].avisos.push(corte.Hallazgo { falta: a.falta, escena: a.escena, que: "${a.que}" }) }
+    if cambio && id == p.abierto && p.vista == .Mesa {
+        if p.sigue { p.enfoca(id, v.escena) } else if p.videos[id].elegida < p.videos[id].plan.escenas.len() { p.escoge(p.videos[id].elegida) }
+    }
+}
+fn Video.recuerda(mut x: Video, version: u64, plan: corte.Plan) {
+    if version == cola.NADIE { return }
+    x.vistos.push((version, plan.clone()))
+    if x.vistos.len() > VISTOS { let _ = saca(mut x.vistos, 0) }
+}
+fn Video.cuenta_historia(mut x: Video, v: mesa.Video) {
+    let sale: Vec<Nota> = []
+    let va: u64 = 0
+    for n in v.diario {
+        let antes = corte.Plan { estilo: "${v.plan.estilo}", escenas: [] }
+        let cambia = n.version > va
+        if cambia { for (de, plan) in x.vistos { if de + 1 == n.version { antes = plan.clone() } } }
+        va = n.version
+        sale.push(Nota { quien: x.quien_es(n.quien, v), oficio: if n.quien == "" || n.quien == mesa.MESA { USTED } else { oficio_de(n.oficio) }, escena: n.escena, que: "${n.que}", antes, version: if cambia { n.version } else { 0 }, firma: "${n.quien}" })
+    }
+    x.diario = move sale
+}
+fn Video.quien_es(x: Video, quien: str, v: mesa.Video) -> u64 {
+    let _ = (x.version, v.id)
+    if quien == "" { USTED } else if quien == mesa.MESA { LA_MESA } else { cola.NADIE }
+}
+
+/// Guarda lo que la persona dejó quieto.
+fn Panel.guarda(mut p: Panel) {
+    p.guardando = false
+    if p.ahora < p.tocado + REPOSO_NS { return }
+    for k in 0..p.videos.len() {
+        if !p.videos[k].sucio || p.videos[k].enviando { continue }
+        p.videos[k].sucio = false
+        p.videos[k].enviando = true
+        let n = p.videos[k].diario.len()
+        let que = if n == 0 { "Cambió el video" } else { "${p.videos[k].diario[n - 1].que}" }
+        let escena = if n == 0 { 0 } else { p.videos[k].diario[n - 1].escena }
+        p.manda(mesa.Pedido { orden: "escribe", id: k, version: p.videos[k].version, plan: .Some(p.videos[k].plan.clone()), que, escena })
+    }
+}
+fn Panel.agenda(mut p: Panel, mut cmds: ui.Cmds<Msg>) {
+    if !p.viva || p.guardando { return }
+    for x in p.videos { if x.sucio && !x.enviando { p.guardando = true } }
+    if p.guardando { cmds.after(pausa(450), .Guarda) }
+}

@@ -1,0 +1,86 @@
+/// Lo que el codificador AAC usa de otros archivos de `sound/` de bloodmotion (fx, fold y mp3), copiado tal cual.
+/// Solo `Wave.aac`, al final, es de Corte.
+namespace kilat.sound
+
+pub const RATE: f64 = 48000.0
+priv const PI: f64 = 3.141592653589793
+
+/// Two channels of sound at 48 kHz.
+pub struct Wave { pub l: Vec<f32>, pub r: Vec<f32> }
+pub fn Wave.still(n: u64) -> Wave { Wave { l: Vec.filled<f32>(n, 0.0f32), r: Vec.filled<f32>(n, 0.0f32) } }
+pub fn Wave.len(w: Wave) -> u64 { w.l.len() }
+
+/// Complex numbers, the two parts apart.
+struct Spec { re: Vec<f32>, im: Vec<f32> }
+/// The turns of every stage behind each other: those for spans of `2h` begin at `h`.
+priv fn turns(n: u64) -> Spec {
+    let t = Spec { re: Vec.filled<f32>(n, 1.0f32), im: Vec.filled<f32>(n, 0.0f32) }
+    let h: u64 = 1
+    while h < n { for j in 0..h { let a = -PI * j.to_f64() / h.to_f64(); t.re[h + j] = std.f64.cos(a).to_f32(); t.im[h + j] = std.f64.sin(a).to_f32() }; h *= 2 }
+    t
+}
+
+@inline(always) fn all8(v: f32) -> simd<f32, 8> { std.simd.f32x8.splat(v) }
+
+priv const TAPS: u64 = 33
+priv fn bessel(x: f64) -> f64 {
+    let sum: f64 = 1.0
+    let term: f64 = 1.0
+    for k in 1..40 { let h = x / (2.0 * k.to_f64()); term *= h * h; sum += term }
+    sum
+}
+
+fn meter() -> Vec<f64> {
+    let out: Vec<f64> = []
+    let sum: f64 = 0.0
+    for p in 0..4 {
+        for i in 0..32 {
+            let x = i.to_f64() - 15.0 - p.to_f64() / 4.0
+            let r = x / 16.0
+            let tap = (if x == 0.0 { 1.0 } else { std.f64.sin(PI * x) / (PI * x) }) * bessel(9.0 * std.f64.sqrt(std.f64.max(0.0, 1.0 - r * r)))
+            out.push(tap)
+            if p == 0 { sum += tap }
+        }
+        out.push(0.0)
+    }
+    for i in 0..out.len() { out[i] /= sum }
+    out
+}
+
+/// The most a sample of size one can become between samples.
+priv fn reach_of(taps: Vec<f64>) -> f64 {
+    let reach: f64 = 0.0
+    for p in 0..4u64 { let s: f64 = 0.0; for j in 0..TAPS { s += std.f64.abs(taps[p * TAPS + j]) }; reach = std.f64.max(reach, s) }
+    reach
+}
+/// The loudest point, in between samples too.
+pub fn Wave.peak(w: Wave) -> f64 {
+    let taps = meter()
+    let reach = reach_of(taps)
+    let best: f64 = 0.0
+    let at: u64 = 0
+    while at < w.len() {
+        let to = std.num.min(at + 64, w.len())
+        let loud: f32 = 0.0f32
+        for i in (if at > TAPS { at - TAPS } else { 0 })..to { loud = std.f32.max(loud, std.f32.max(std.f32.abs(w.l[i]), std.f32.abs(w.r[i]))) }
+        if loud.to_f64() * reach > best { for i in at..to { best = std.f64.max(best, std.f64.max(between(w.l, i, taps), between(w.r, i, taps))) } }
+        at = to
+    }
+    best
+}
+
+/// The loudest of four places between samples near `i`.
+@inline(always) fn between(x: Vec<f32>, i: u64, taps: Vec<f64>) -> f64 {
+    let peak: f64 = 0.0
+    let first = if i >= x.len() { i - x.len() + 1 } else { 0 }
+    let last = std.num.min(TAPS, i + 1)
+    for p in 0..4u64 {
+        let sum: f64 = 0.0
+        for j in first..last { sum += taps[p * TAPS + j] * x[i - j].to_f64() }
+        peak = std.f64.max(peak, std.f64.abs(sum))
+    }
+    peak
+}
+
+/// (Corte) El sonido en AAC con sus cabeceras ADTS, y lo que oirá quien lo decodifique.
+pub fn Wave.aac(w: Wave) -> (Vec<u8>, Wave) needs { std.tasks.Tasks } { w.coded() }

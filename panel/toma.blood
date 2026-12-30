@@ -1,0 +1,82 @@
+/// La grabación en el panel: qué segundos pedir, qué repintar cuando llegan y la voz que acompaña al video.
+namespace panel
+
+/// Los segundos que se piden de una vez.
+const DE_UNA_VEZ: u64 = 4
+/// Lo que dura cada trozo de voz, y cuánto se entrega por adelantado.
+const TROZO: u64 = 12000
+const ADELANTO: f32 = 0.6
+
+/// Después de pintar un hueco: qué le faltó. Lo que quedó completo sale de la lista.
+fn Panel.anota_falta(mut p: Panel, hueco: u32, bien: bool) {
+    p.repinta.retain { h => h != hueco }
+    p.a_medias.retain { q => q.0 != hueco }
+    if bien { for (c, s) in p.motor[0].faltan { p.a_medias.push((hueco, c, s)) } }
+}
+
+/// Lo próximo que hay que traer: con el video andando, lo que viene; si no, lo que se está viendo, y después el resto del video abierto.
+fn Panel.falta(p: Panel) -> Option<corte.PideCopia> {
+    if !p.viva || p.motor.len() == 0 { return .None }
+    let v: Vec<(u64, u64)> = []
+    let mesa_puesta = p.vista == .Mesa && p.abierto < p.videos.len()
+    if mesa_puesta && p.anda { p.motor[0].falta_de(p.videos[p.abierto].plan, p.videos[p.abierto].t, 4.0, mut v) }
+    for (_, c, s) in p.a_medias { v.push((c, s)) }
+    if mesa_puesta {
+        p.motor[0].falta_de(p.videos[p.abierto].plan, p.videos[p.abierto].t, 3600.0, mut v)
+        p.motor[0].falta_de(p.videos[p.abierto].plan, 0.0, 3600.0, mut v)
+    }
+    if v.len() == 0 { return .None }
+    let cual = v[0].0
+    let pide = corte.PideCopia { ruta: "${p.motor[0].cintas[cual].ruta}" }
+    for (c, s) in v { if c == cual && pide.segs.len() < DE_UNA_VEZ && !pide.segs.contains(s) { pide.segs.push(s) } }
+    .Some(pide)
+}
+
+/// Guarda lo que llegó y marca para repintar solo lo que lo estaba esperando.
+fn Panel.recibe_copia(mut p: Panel, c: corte.Copia) -> u32 {
+    if p.motor.len() == 0 { return 0 }
+    if c.falla.len() > 0 {
+        p.motor[0].no_sirve(c.ruta, c.falla)
+        p.aviso = "La grabación no se puede usar: ${c.falla}"
+        for (h, i, _) in p.a_medias { if p.motor[0].cintas[i].falla.len() > 0 { p.repinta.push(h) } }
+        let malas: Vec<u64> = []
+        for i in 0..p.motor[0].cintas.len() { if p.motor[0].cintas[i].falla.len() > 0 { malas.push(i) } }
+        p.a_medias.retain { q => !malas.contains(q.1) }
+        return 1
+    }
+    let n = 0u32
+    for s in c.segundos {
+        let .Some(i) = p.motor[0].recibe(s) else { continue }
+        n += 1
+        for (h, cinta, seg) in p.a_medias { if cinta == i && seg == s.seg && !p.repinta.contains(h) { p.repinta.push(h) } }
+        p.a_medias.retain { q => q.1 != i || q.2 != s.seg }
+    }
+    n
+}
+
+/// El segundo que se está viendo todavía no llega.
+fn Panel.espera_copia(p: Panel) -> bool {
+    if !p.viva || p.motor.len() == 0 || p.abierto >= p.videos.len() { return false }
+    let v: Vec<(u64, u64)> = []
+    p.motor[0].falta_de(p.videos[p.abierto].plan, p.videos[p.abierto].t, 0.2, mut v)
+    v.len() > 0
+}
+
+/// El próximo trozo de voz. Si el video se detuvo o saltó, corta lo entregado y vuelve a empezar desde donde está.
+fn Panel.habla(mut p: Panel) -> Vec<f32> {
+    let anda = p.anda && p.vista == .Mesa && p.abierto < p.videos.len() && p.motor.len() > 0
+    let t = if anda { p.videos[p.abierto].t } else { 0.0 }
+    if p.voz_va >= 0.0 && (!anda || p.voz_va < t || p.voz_va > t + ADELANTO + 0.4) { p.voz_va = -1.0; p.voz_corte += 1 }
+    if !anda { return [] }
+    let va = if p.voz_va < 0.0 { t } else { p.voz_va }
+    let acaba = p.videos[p.abierto].plan.dura()
+    if va > t + ADELANTO || va >= acaba { return [] }
+    let hay = false
+    for e in p.videos[p.abierto].plan.escenas { if e.toma.len() > 0 { hay = true } }
+    if !hay { return [] }
+    let v = p.motor[0].voz_de(p.videos[p.abierto].plan, va, TROZO)
+    if v.len() == 0 { return [] }
+    p.voz_en = va - t
+    p.voz_va = va + TROZO.to_f32() / 48000.0
+    v
+}

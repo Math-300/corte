@@ -1,0 +1,2 @@
+/// Codificador AAC de baja complejidad, en Blood y sin ningún otro programa. Recorte de `sound/` de bloodmotion.
+Package { name: "kilat.sound", version: "0.5.0" }

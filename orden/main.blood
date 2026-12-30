@@ -1,0 +1,213 @@
+namespace orden
+
+priv const USO: str = "uso:\n  corte catalogo\n  corte revisar <plan.json> [estilo]\n  corte hacer <plan.json> <salida.mp4> [estilo]\n  corte sonidos <carpeta>\n  corte palabras <grabacion> <salida.json>\n  corte armar <grabacion> <palabras.json> <plan.json> [estilo]\n  corte medir <video> <carpeta>\n  corte cuadro <plan.json> <segundo> <salida.jpg> [estilo]\n  corte hoja <plan.json> <primera escena> <salida.jpg> [estilo]\n  corte escena <plan.json> <escena> <salida.jpg> [estilo]\n  corte mesa <carpeta> < pedido.json\n  corte maquina <carpeta>\n  corte segundos <carpeta> < pide.json\n  corte copia <carpeta>"
+
+pub fn main() fails { std.sys.IoError, kilat.font.Error } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        if args.len() == 1 && args[0] == "catalogo" { catalogo()?; return }
+        if args.len() == 2 && args[0] == "sonidos" { muestrario(args[1])?; return }
+        if args.len() == 2 && args[0] == "mesa" { mesa_orden(args[1])?; return }
+        if args.len() == 2 && args[0] == "maquina" { maquina(args[1])?; return }
+        if args.len() == 2 && args[0] == "segundos" { segundos(args[1])?; return }
+        if args.len() == 2 && args[0] == "copia" { copia(args[1])?; return }
+        if args.len() == 3 && (args[0] == "medir" || args[0] == "huella") {
+            try { if args[0] == "medir" { mirar.medir(args[1], args[2])? } else { mirar.huella(args[1], args[2])? } } catch {
+                leer.Mal { que } => { std.sys.Stdio.eprintln(que); std.sys.Process.exit(1u8) }
+                e => { std.sys.Stdio.eprintln("no se pudo leer ${args[1]}"); std.sys.Process.exit(1u8) }
+            }
+            return
+        }
+        if args.len() == 3 && args[0] == "palabras" {
+            if oye(args[1], args[2]) is .Some(e) { std.sys.Stdio.eprintln(e); std.sys.Process.exit(1u8) }
+            return
+        }
+        if (args.len() == 4 || args.len() == 5) && args[0] == "armar" {
+            if armar(args[1], args[2], args[3], if args.len() == 5 { "${args[4]}" } else { "cobalto" }) is .Some(e) { std.sys.Stdio.eprintln(e); std.sys.Process.exit(1u8) }
+            return
+        }
+        let hacer = args.len() >= 3 && args[0] == "hacer"
+        let una = args.len() >= 4 && args[0] == "escena"
+        let entera = una || args.len() >= 4 && args[0] == "hoja"
+        let mira = entera || args.len() >= 4 && args[0] == "cuadro"
+        if !hacer && !mira && !(args.len() >= 2 && args[0] == "revisar") { std.sys.Stdio.eprintln(USO); std.sys.Process.exit(2u8); return }
+        let bytes = try { std.sys.Fs.read(args[1])? } catch { _ => { std.sys.Stdio.eprintln("no se pudo leer ${args[1]}"); std.sys.Process.exit(2u8); return } }
+        let plan = try { std.json.decode_bytes<corte.Plan>(bytes)? } catch { e => { std.sys.Stdio.eprintln("el plan no se entiende: ${e.format_in(bytes)}"); std.sys.Process.exit(2u8); return } }
+        let crudo = try { std.json.decode_bytes<std.json.Value>(bytes)? } catch { _ => std.json.Value.Null }
+        if clave_ajena(crudo) is .Some(k) { std.sys.Stdio.eprintln("el plan no se entiende: nadie usa la clave «$k»"); std.sys.Process.exit(2u8); return }
+        suelta_calculado(mut plan)
+        if plan.palabras.len() > 0 {
+            match lee_palabras(plan.palabras) {
+                .Ok(ds) => plan.reparte(ds.clone())
+                .Err(e) => { std.sys.Stdio.eprintln("FALTA   escena 0: palabras «${plan.palabras}»: $e\nno se hace el video. Faltas: 1"); std.sys.Process.exit(1u8); return }
+            }
+        }
+        let extra = if mira { 4u64 } else if hacer { 3u64 } else { 2u64 }
+        let nombre = if args.len() > extra { "${args[extra]}" } else { "${plan.estilo}" }
+        let .Some(est) = corte.estilo(nombre) else { std.sys.Stdio.eprintln("no existe el estilo «$nombre»"); std.sys.Process.exit(2u8); return }
+        let l = corte.Lienzo.abrir(fuentes())?
+        l.cintas = corte.cintas_de(plan)
+        if mira {
+            let t = try { std.json.decode<f32>(args[2])? } catch { _ => { std.sys.Stdio.eprintln("«${args[2]}» no es un número"); std.sys.Process.exit(2u8); return } }
+            if entera && !(t >= 1.0 && t <= plan.escenas.len().to_f32()) { std.sys.Stdio.eprintln("el video va de la escena 1 a la ${plan.escenas.len()}"); std.sys.Process.exit(2u8); return }
+            try { if entera { hoja(plan, est, mut l, t.to_u64() - 1, una, args[3])? } else { cuadro(plan, est, mut l, t, args[3])? } } catch {
+                leer.Mal { que } => { std.sys.Stdio.eprintln(que); std.sys.Process.exit(1u8) }
+                e => { std.sys.Stdio.eprintln("no se pudo hacer ${args[3]}"); std.sys.Process.exit(1u8) }
+            }
+            return
+        }
+        let faltas: u64 = 0
+        for h in corte.revisa(plan, est, mut l) {
+            let clase = if h.falta { "FALTA  " } else { "consejo" }
+            if h.falta { faltas += 1 }
+            std.sys.Stdio.eprintln("$clase escena ${h.escena}: ${h.que}")
+        }
+        if faltas > 0 { std.sys.Stdio.eprintln("no se hace el video. Faltas: $faltas"); std.sys.Process.exit(1u8); return }
+        if !hacer {
+            for x in corte.hoja_de_sonido(plan, est, mut l) { std.sys.Stdio.eprintln("sonido ${corte.escribe(x.t.to_f64(), 2)} s, escena ${x.escena}: ${x.cual}") }
+            std.sys.Stdio.eprintln("sin faltas: ${plan.escenas.len()} escenas, ${corte.escribe(plan.dura().to_f64(), 1)} s")
+            return
+        }
+        // Antes de dibujar nada: ¿se puede escribir ahí? El video de antes no se toca hasta tener el nuevo entero.
+        let parte = "${args[2]}.parte"
+        try { std.sys.Fs.write(parte, [])? } catch { _ => { std.sys.Stdio.eprintln("no se puede escribir en ${args[2]}"); std.sys.Process.exit(2u8); return } }
+        try { graba(plan, est, mut l, parte, .None)? } catch {
+            leer.Mal { que } => { let _ = try std.sys.Fs.remove(parte); std.sys.Stdio.eprintln("no se pudo hacer el video: $que"); std.sys.Process.exit(1u8); return }
+            e => fail e
+        }
+        std.sys.Fs.rename(parte, args[2])?
+    }
+}
+
+/// Las fuentes están donde se corre o junto al programa.
+fn fuentes() -> str needs { std.sys.Fs } {
+    if std.sys.Fs.exists("fuentes/Bricolage.ttf") ?? false { return "fuentes" }
+    let yo = std.sys.Fs.read_link("/proc/self/exe") ?? ""
+    let casa = std.path.parent(yo) ?? "."
+    if std.sys.Fs.exists("$casa/fuentes/Bricolage.ttf") ?? false { "$casa/fuentes" } else { "$casa/../fuentes" }
+}
+
+/// Escribe el plan de la grabación ya montada y cuenta lo que quitó. Devuelve por qué no pudo.
+fn armar(toma: str, palabras: str, salida: str, estilo: str) -> Option<str> needs { std.sys.Fs, std.sys.Stdio } {
+    if corte.estilo(estilo) is .None { return .Some("no existe el estilo «$estilo»") }
+    // Las horas y la grabación no se pueden volver a hacer gratis: el plan nunca se escribe encima.
+    if salida == toma || salida == palabras { return .Some("el plan no puede escribirse encima de la grabación o de sus palabras") }
+    let dichas = match lee_palabras(palabras) { .Ok(v) => v.clone(), .Err(e) => { return .Some("palabras «$palabras»: $e") } }
+    let cinta = corte.Cinta.abre(toma)
+    if cinta.falla.len() > 0 { return .Some("la toma «$toma»: ${cinta.falla}") }
+    if !cinta.con_sonido { std.sys.Stdio.eprintln("consejo: la grabación no trae sonido: el video saldrá callado") }
+    if cinta.acostada() { std.sys.Stdio.eprintln("consejo: la grabación es horizontal y va entera; si es una persona hablando, usa encuadre «lleno» y mira de -1 a 1 para dejarla en el medio") }
+    let armado = match corte.monta(dichas, cinta.dura) { .Ok(a) => corte.Armado { escenas: a.escenas.clone(), fuera: a.fuera.clone(), total: a.total }, .Err(e) => { return .Some("$e") } }
+    try { std.sys.Fs.write(salida, std.bytes.of_str(corte.plan_armado(armado, estilo, toma, palabras, cinta.acostada())))? } catch { _ => { return .Some("no se puede escribir en $salida") } }
+    for x in corte.informe(armado, dichas) { std.sys.Stdio.eprintln(x) }
+    .None
+}
+
+/// El archivo se busca donde se corre el programa, como el video de salida.
+/// Una hora de voz no llega a un mega. Lo que pase de esto, o no sea un archivo, no se abre.
+priv const PALABRAS_MAXIMO: u64 = 5000000
+fn lee_palabras(ruta: str) -> Result<Vec<corte.Dicha>, str> needs { std.sys.Fs } {
+    let s = try { std.sys.Fs.stat(ruta)? } catch { _ => { return .Err("no se pudo leer") } }
+    if !(s.kind is .File) || s.len > PALABRAS_MAXIMO { return .Err("no es un archivo de palabras") }
+    let bytes = try { std.sys.Fs.read(ruta)? } catch { _ => { return .Err("no se pudo leer") } }
+    corte.lee_dichas(bytes)
+}
+
+/// La primera clave del plan que ninguna pieza lee. Un «valro» por «valor» daría un cero sin avisar.
+/// Se aceptan `dichas` y `horas`, que trae un plan guardado por la mesa: `suelta_calculado` las quita.
+fn clave_ajena(plan: std.json.Value) -> Option<str> {
+    if ajena(plan, ["estilo", "escenas", "sonido", "subtitulo", "lugar", "palabras", "dichas"]) is .Some(k) { return .Some(k) }
+    for e in lista_de(plan, "escenas") {
+        if ajena(e, ["pieza", "dura", "texto", "lineas", "datos", "resalta", "suelo", "entra", "sonido", "subtitulo", "lugar", "toma", "desde", "titulo", "cuando", "cerca", "encuadre", "mira", "horas"]) is .Some(k) { return .Some(k) }
+        for d in lista_de(e, "datos") { if ajena(d, ["nombre", "valor", "unidad"]) is .Some(k) { return .Some(k) } }
+    }
+    .None
+}
+/// El plan como lo escribiría una persona. Lo que se le calculó a una escena de voz al leerla no vuelve a entrar como si fuera suyo.
+fn suelta_calculado(mut p: corte.Plan) {
+    p.dichas = []
+    for i in 0..p.escenas.len() {
+        if p.escenas[i].horas.len() > 0 { p.escenas[i].texto = "" }
+        p.escenas[i].horas = []
+    }
+    p.limpia()
+}
+priv fn ajena(v: std.json.Value, buenas: Vec<str>) -> Option<str> {
+    if v is .Object { keys, .. } { for i in 0..keys.len() { if !corte.tiene(buenas, keys[i]) { return .Some("${keys[i]}") } } }
+    .None
+}
+priv fn lista_de(v: std.json.Value, clave: str) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() { if keys[i] == clave { if values[i] is .List { items } { for j in 0..items.len() { out.push(items[j].clone()) } } } }
+    }
+    out
+}
+
+fn catalogo() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    renglon("piezas", corte.piezas())?
+    renglon("estilos", corte.estilos())?
+    renglon("suelos", corte.suelos())?
+    renglon("entradas", corte.entradas())?
+    renglon("sonidos", sonido.nombres())?
+    renglon("subtitulos", corte.subtitulos())?
+    renglon("lugares", corte.lugares())?
+    renglon("encuadres", corte.encuadres())?
+}
+priv fn renglon(que: str, v: Vec<str>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let s = "$que:"
+    for x in v { s = "$s $x" }
+    std.sys.Stdio.write_out("$s\n")?
+}
+
+/// Cada efecto en su WAV, a toda su fuerza, y todos seguidos en `todos.wav`. Dentro de un video suenan más bajo (`Ficha.baja`).
+fn muestrario(carpeta: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(carpeta)?
+    let todos: Vec<f32> = []
+    for nombre in sonido.nombres() {
+        let v = sonido.efecto(nombre, 1.0, 0)
+        std.sys.Fs.write("$carpeta/$nombre.wav", sonido.wav(v))?
+        std.sys.Stdio.write_out("${corte.escribe(todos.len().to_f64() / 48000.0, 2)} s  $nombre\n")?
+        todos.append_copy(v)
+        for _ in 0..28800u64 { todos.push(0.0) }
+    }
+    std.sys.Fs.write("$carpeta/todos.wav", sonido.wav(todos))?
+}
+
+fn graba(plan: corte.Plan, est: corte.Estilo, mut l: corte.Lienzo, ruta: str, puesta: Option<Puesta>) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError, leer.Mal } {
+    let (w, h) = (corte.ANCHO.to_u32(), corte.ALTO.to_u32())
+    let coder = kilat.h264.Coder.new(w, h, corte.CUADROS, 1, kilat.h264.Taste { crf: 18.0 })
+    let (px, planos, tiras): (Vec<u8>, Vec<u8>, Vec<u8>) = ([], [], [])
+    let total = std.f32.round(plan.dura() * corte.CUADROS.to_f32()).to_u64()
+    let empieza = std.sys.Clock.now()
+    // La pista va entera antes que los cuadros: el índice del MP4 necesita saber cuánto ocupa.
+    let pista: Vec<u8> = []
+    let efectos: u64 = 0
+    // `sonido` manda sobre los efectos; la voz de una grabación se oye siempre.
+    let voz = corte.voz_grabada(plan, l.cintas, total * 48000 / corte.CUADROS)?
+    if plan.sonido != "no" || voz.len() > 0 {
+        let toques: Vec<sonido.Toque> = []
+        for x in corte.hoja_de_sonido(plan, est, mut l) { toques.push(sonido.Toque { cual: "${x.cual}", t: x.t, tono: x.tono, toma: x.toma }) }
+        efectos = toques.len()
+        pista = sonido.pista(toques, voz, total * 48000 / corte.CUADROS)
+    }
+    let rollos = corte.Rollos {}
+    for i in 0..total {
+        if i % corte.CUADROS == 0 { if puesta is .Some(x) { if !x.sigue(i * 100 / total)? { fail leer.Mal { que: "alguien cambió el video mientras se hacía" } } } }
+        plan.cuadro(mut l, est, i.to_f32() / corte.CUADROS.to_f32())
+        rollos.pon(mut l)?
+        l.r.render(l.s, w, h, est.base.suelo, mut px)
+        let iguales = l.r.kept()
+        kilat.gfx.to_i420_new(px, w, h, iguales, mut planos)
+        // Un cuadro completo cada dos segundos, para poder saltar dentro del video.
+        if i % (corte.CUADROS * 2) == 0 { coder.restart() }
+        coder.add(planos, iguales, mut tiras)
+    }
+    let film = kilat.h264.Film.new(w, h, corte.CUADROS, 1)
+    film.add(tiras)
+    let .Some(out) = film.head(pista) else { std.sys.Stdio.eprintln("no se pudo armar el MP4"); std.sys.Process.exit(1u8); return }
+    film.body(tiras, pista, mut out)
+    film.tail(pista, mut out)
+    std.sys.Fs.write(ruta, out)?
+    std.sys.Stdio.eprintln("$total cuadros en ${(std.sys.Clock.now() - empieza) / 1000000} ms, efectos de sonido: $efectos")
+}

@@ -1,0 +1,9 @@
+/// Efectos de sonido: se fabrican por código, se mezclan y quedan en AAC para el MP4.
+Package {
+    name: "sonido"
+    version: "0.0.1"
+    deps: [
+        Dep { name: "kilat.sound" }
+        Dep { name: "kilat.h264" }
+    ]
+}

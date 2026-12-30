@@ -1,0 +1,271 @@
+namespace hevcdec
+
+// Per-cell flags. A cell is 4x4 luma samples.
+const F_NOFILTER: u8 = 1
+const F_EDGE_V: u8 = 2
+const F_EDGE_H: u8 = 4
+// Set on cells of inter predicted blocks, on cells at the left or top edge of a prediction block, on
+// cells of transform blocks with coded luma coefficients, and on cells of skipped coding units.
+const F_INTER: u8 = 8
+const F_PU_V: u8 = 16
+const F_PU_H: u8 = 32
+const F_CBF: u8 = 64
+const F_SKIP: u8 = 128
+
+/// The most pictures held for reference at once, plus the one being decoded.
+const DPB_SLOTS: u64 = 17
+
+/// The most luma samples of all kept reference pictures, and of all pictures waiting for output: six
+/// pictures of the largest size. Every level allows less than that, and the limit keeps a small
+/// damaged stream from claiming gigabytes.
+const HELD_LUMA: u64 = 6 * MAX_SIDE * MAX_SIDE
+
+/// Entries per coding tree block in `Dec.sao`: six per colour component.
+const SAO_STRIDE: u64 = 18
+
+/// The decoder state for the picture being decoded. Samples of the three planes sit in one buffer:
+/// luma first, then Cb, then Cr. Per-cell maps are indexed by `(y >> 2) * cells_w + (x >> 2)`.
+struct Dec {
+    sps: Sps = Sps {}
+    pps: Pps = Pps {}
+    sl: Slice = Slice {}
+    slices: Vec<Slice> = []
+    c: Cabac = Cabac { data: [] }
+    w: u64 = 0
+    h: u64 = 0
+    cw: u64 = 0
+    ch: u64 = 0
+    planes: Vec<u8> = []
+    cells_w: u64 = 0
+    cells_h: u64 = 0
+    // Set when a coding unit starts: slice address and tile. Equal tags mean "available" for syntax.
+    tag: Vec<u32> = []
+    // Set once the luma of a block is reconstructed. Equal tags mean the samples can be predicted from.
+    done: Vec<u32> = []
+    mode: Vec<u8> = []
+    // The luma quantizer, below zero only in deep video.
+    qpy: Vec<i8> = []
+    depth: Vec<u8> = []
+    flags: Vec<u8> = []
+    ctbs_w: u64 = 0
+    ctbs_h: u64 = 0
+    // The slice segment (index into `slices` plus one) and slice address of each coding tree block.
+    ctb_slice: Vec<u64> = []
+    ctb_addr: Vec<u64> = []
+    sao: Vec<i16> = []
+    cols: u64 = 1
+    rows: u64 = 1
+    col_bd: Vec<u64> = []
+    row_bd: Vec<u64> = []
+    rs_to_ts: Vec<u64> = []
+    ts_to_rs: Vec<u64> = []
+    tile_of: Vec<u64> = []
+    scans: Vec<u8> = []
+    dct: Vec<i16> = []
+    coef: Vec<i16> = []
+    tmp: Vec<i16> = []
+    /// Sums over the even and the odd inputs of one transform line.
+    even: Vec<i32> = []
+    odd: Vec<i32> = []
+    /// Contexts of sig_coeff_flag, see `sig_table`.
+    sigs: Vec<u8> = []
+    /// The bit depth of the samples. Video deeper than 8 bits is `deep`: its samples are in `wide`,
+    /// laid out like `planes`, and `planes` is empty.
+    bits: u64 = 8
+    deep: bool = false
+    wide: Vec<u16> = []
+    refs: Vec<u16> = []
+    filt: Vec<u16> = []
+    ang: Vec<u16> = []
+    sigp: Vec<u64> = []
+    pflag: Vec<u64> = []
+    lev: Vec<i64> = []
+    wpp_ctx: Vec<u8> = []
+    ds_ctx: Vec<u8> = []
+    slice_addr: u64 = 0
+    cur_tag: u32 = 0
+    qp_last: i64 = 0
+    qp_pred: i64 = 0
+    qp_y: i64 = 0
+    cu_delta: i64 = 0
+    delta_coded: bool = false
+    bypass: bool = false
+    cu_x: u64 = 0
+    cu_y: u64 = 0
+    chroma_mode: u64 = 1
+    intra_nxn: bool = false
+    max_x: u64 = 0
+    max_y: u64 = 0
+    tskip: bool = false
+    // Set when a block that the loop filters must leave alone has been decoded in this picture.
+    nofilter: bool = false
+    // Inter prediction. `mv`, `rref` and `rpic` hold per cell the motion vectors (x and y of list 0,
+    // then list 1), the reference indices (-1 for unused) and the reference picture slots of the
+    // picture being decoded.
+    cur_poc: i64 = 0
+    mv: Vec<i16> = []
+    rref: Vec<i8> = []
+    rpic: Vec<i8> = []
+    refs_of: RefSet = RefSet {}
+    // The reference lists of the current slice as `list * 16 + index`: slot, picture order count and
+    // long-term flag. Unused entries are -1.
+    rl_slot: Vec<i64> = []
+    rl_poc: Vec<i64> = []
+    rl_lt: Vec<i64> = []
+    no_back: bool = false
+    col_slot: i64 = -1
+    inter_cu: bool = false
+    part: u64 = 0
+    merge_cu: bool = false
+    // Scratch: motion candidates and the motion of the current prediction block as six values
+    // (index L0, index L1, mv L0 x and y, mv L1 x and y), two prediction sample blocks, the source
+    // window of an interpolation and its intermediate rows.
+    cand: Vec<i64> = []
+    pu: Vec<i64> = []
+    geo: Vec<i64> = []
+    pred0: Vec<i16> = []
+    pred1: Vec<i16> = []
+    mtmp: Vec<i16> = []
+    win: Vec<u8> = []
+    win_wide: Vec<u16> = []
+    /// The deblocked picture while sample adaptive offset rewrites it.
+    copy: Vec<u8> = []
+    copy_wide: Vec<u16> = []
+}
+
+fn Dec.new() -> Dec {
+    Dec {
+        scans: all_scans()
+        dct: dct_matrix()
+        coef: Vec.filled<i16>(1024, 0)
+        tmp: Vec.filled<i16>(1024, 0)
+        even: Vec.filled<i32>(32, 0)
+        odd: Vec.filled<i32>(32, 0)
+        sigs: sig_table(all_scans())
+        refs: Vec.filled<u16>(129, 0)
+        filt: Vec.filled<u16>(129, 0)
+        ang: Vec.filled<u16>(160, 0)
+        sigp: Vec.filled<u64>(16, 0)
+        pflag: Vec.filled<u64>(4, 0)
+        lev: Vec.filled<i64>(16, 0)
+        rl_slot: Vec.filled<i64>(32, -1)
+        rl_poc: Vec.filled<i64>(32, 0)
+        rl_lt: Vec.filled<i64>(32, 0)
+        cand: Vec.filled<i64>(96, 0)
+        pu: Vec.filled<i64>(8, 0)
+        geo: Vec.filled<i64>(8, 0)
+        pred0: Vec.filled<i16>(MC_ROW * 64, 0)
+        pred1: Vec.filled<i16>(MC_ROW * 64, 0)
+        win: Vec.filled<u8>(MC_WINDOW * 71, 0)
+        mtmp: Vec.filled<i16>(MC_ROW * 71, 0)
+    }
+}
+
+/// Offset of plane `c` in `Dec.planes`.
+@inline
+fn Dec.base(d: Dec, c: u64) -> u64 {
+    if c == 0 { 0 } else if c == 1 { d.w * d.h } else { d.w * d.h + d.cw * d.ch }
+}
+
+@inline
+fn Dec.stride(d: Dec, c: u64) -> u64 { if c == 0 { d.w } else { d.cw } }
+
+/// The largest sample value.
+@inline
+fn Dec.top(d: Dec) -> i32 { (1i32 << d.bits.to_i32()) - 1 }
+
+/// Boundaries of the tiles along one axis, in coding tree blocks: `count + 1` values from 0 to
+/// `total`. A non-uniform layout gives all but the last size.
+fn tile_bounds(total: u64, count: u64, uniform: bool, sizes: [u64]) -> Vec<u64> fails { Error } {
+    refuse(count == 0 || count > total, "more tiles than coding tree blocks")?
+    let out: Vec<u64> = [0]
+    if uniform {
+        for i in 1..=count { out.push(i * total / count) }
+    } else {
+        refuse(sizes.len() + 1 != count, "bad tile layout")?
+        let at: u64 = 0
+        for i in 0..sizes.len() {
+            at += sizes[i]
+            refuse(at >= total, "tile sizes exceed the picture")?
+            out.push(at)
+        }
+        out.push(total)
+    }
+    out
+}
+
+/// Fills the tile maps for the picture parameters.
+fn Dec.layout(mut d: Dec) fails { Error } {
+    let p = d.pps.clone()
+    d.cols = if p.tiles { p.tile_cols } else { 1 }
+    d.rows = if p.tiles { p.tile_rows } else { 1 }
+    d.col_bd = tile_bounds(d.ctbs_w, d.cols, p.uniform || !p.tiles, p.col_widths)?
+    d.row_bd = tile_bounds(d.ctbs_h, d.rows, p.uniform || !p.tiles, p.row_heights)?
+    let n = d.ctbs_w * d.ctbs_h
+    d.rs_to_ts = Vec.filled<u64>(n, 0)
+    d.ts_to_rs = Vec.filled<u64>(n, 0)
+    d.tile_of = Vec.filled<u64>(n, 0)
+    let ts: u64 = 0
+    for tr in 0..d.rows {
+        for tc in 0..d.cols {
+            for y in d.row_bd[tr]..d.row_bd[tr + 1] {
+                for x in d.col_bd[tc]..d.col_bd[tc + 1] {
+                    let rs = y * d.ctbs_w + x
+                    d.rs_to_ts[rs] = ts
+                    d.ts_to_rs[ts] = rs
+                    d.tile_of[rs] = tr * d.cols + tc
+                    ts += 1
+                }
+            }
+        }
+    }
+}
+
+/// Prepares for a new picture with these parameter sets. Its samples go to `planes` or `wide`, which
+/// may be of any size.
+fn Dec.start(mut d: Dec, move sps: Sps, move pps: Pps) fails { Error } {
+    let same = d.w == sps.width && d.h == sps.height && d.bits == sps.bits && d.sps.log2_ctb == sps.log2_ctb && d.tag.len() > 0
+    d.bits = sps.bits
+    d.deep = sps.bits > 8
+    d.sps = move sps
+    d.pps = move pps
+    d.slices = []
+    d.nofilter = false
+    d.ctbs_w = d.sps.ctbs_w()
+    d.ctbs_h = d.sps.ctbs_h()
+    d.layout()?
+    let n = d.ctbs_w * d.ctbs_h
+    if same {
+        for i in 0..d.tag.len() {
+            d.tag[i] = 0
+            d.done[i] = 0
+            d.flags[i] = 0
+        }
+        for i in 0..n { d.ctb_slice[i] = 0 }
+    } else {
+        d.w = d.sps.width
+        d.h = d.sps.height
+        d.cw = d.w / 2
+        d.ch = d.h / 2
+        d.cells_w = d.w / 4
+        d.cells_h = d.h / 4
+        let cells = d.cells_w * d.cells_h
+        d.tag = Vec.filled<u32>(cells, 0)
+        d.done = Vec.filled<u32>(cells, 0)
+        d.mode = Vec.filled<u8>(cells, 1)
+        d.qpy = Vec.filled<i8>(cells, 0)
+        d.depth = Vec.filled<u8>(cells, 0)
+        d.flags = Vec.filled<u8>(cells, 0)
+        d.ctb_slice = Vec.filled<u64>(n, 0)
+        d.ctb_addr = Vec.filled<u64>(n, 0)
+        d.sao = Vec.filled<i16>(n * SAO_STRIDE, 0)
+        d.mv = Vec.filled<i16>(cells * 4, 0)
+        d.rref = Vec.filled<i8>(cells * 2, -1)
+        d.rpic = Vec.filled<i8>(cells * 2, -1)
+    }
+    let need = d.w * d.h + 2 * d.cw * d.ch
+    let narrow = if d.deep { 0 } else { need }
+    if d.planes.len() != narrow { d.planes = Vec.filled<u8>(narrow, 0) }
+    if d.wide.len() != need - narrow { d.wide = Vec.filled<u16>(need - narrow, 0) }
+    if d.deep && d.win_wide.len() == 0 { d.win_wide = Vec.filled<u16>(MC_WINDOW * 71, 0) }
+}

@@ -1,0 +1,156 @@
+/// Todo lo dibujado a mano: iconos, caras de los editores, anillos y la tira de oficios. Son trazos, así que salen nítidos a cualquier tamaño.
+namespace panel
+
+const PI: f32 = 3.1415927
+const REDONDA: u32 = 1
+
+@derive(Copy, Eq)
+pub enum Icono { Nada, Guion, Montaje, Subtitulos, Sonido, Color, Revision, Anda, Para, Mas, Menos, Sube, Baja, Cierra, Bien, Vuelve, Duplica, Quita, Alerta, Sala, Mesa, Maquina, Suelo, Entra, Sigue }
+
+pub const OFICIOS: u64 = 6
+pub const REVISA: u64 = 5
+/// Cada oficio tiene un color y es el mismo en toda la pantalla: así se sabe de un vistazo qué se tocó.
+pub fn oficio_color(i: u64) -> u32 { if i == 0 { 0xFFB938 } else if i == 1 { 0x5B8CFF } else if i == 2 { 0xB98CFF } else if i == 3 { 0x35D6A0 } else if i == 4 { 0xFF6FB5 } else if i == 5 { 0x5FE0F2 } else { TINTA } }
+pub fn oficio_nombre(i: u64) -> str { if i == 0 { "Guion" } else if i == 1 { "Montaje" } else if i == 2 { "Subtítulos" } else if i == 3 { "Sonido" } else if i == 4 { "Color" } else if i == 5 { "Revisión" } else { "Usted" } }
+pub fn oficio_icono(i: u64) -> Icono { if i == 0 { .Guion } else if i == 1 { .Montaje } else if i == 2 { .Subtitulos } else if i == 3 { .Sonido } else if i == 4 { .Color } else if i == 5 { .Revision } else { .Nada } }
+
+struct Mano { k: f32, st: ui.canvas.StrokeStyle }
+fn Mano.p(m: Mano, x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt { x: x * m.k, y: y * m.k } }
+fn Mano.raya(m: Mano, mut l: ui.canvas.Ctx, xy: [f32]) {
+    let i: u64 = 0
+    while i + 3 < xy.len() { l.line(m.p(xy[i], xy[i + 1]), m.p(xy[i + 2], xy[i + 3]), m.st); i += 2 }
+}
+fn Mano.arco(m: Mano, mut l: ui.canvas.Ctx, x: f32, y: f32, r: f32, a: f32, b: f32) { l.arc(m.p(x, y), r * m.k, a, b, m.st) }
+fn Mano.curva(m: Mano, mut l: ui.canvas.Ctx, x0: f32, y0: f32, cx: f32, cy: f32, x1: f32, y1: f32) { l.quad_bezier(m.p(x0, y0), m.p(cx, cy), m.p(x1, y1), m.st) }
+
+/// Un icono en una cuadrícula de 16.
+fn traza(mut l: ui.canvas.Ctx, cual: Icono, tam: f32, tinta: ui.Color) {
+    let k = tam / 16.0
+    let m = Mano { k, st: ui.canvas.StrokeStyle { width: 1.6 * k, ink: tinta, caps: REDONDA } }
+    let g = Mano { k, st: ui.canvas.StrokeStyle { width: 2.6 * k, ink: tinta, caps: REDONDA } }
+    match cual {
+        .Nada => {}
+        .Guion => { m.raya(mut l, [3.0f32, 13.0, 4.0, 9.8, 10.8, 3.0, 13.0, 5.2, 6.2, 12.0, 3.0, 13.0]); m.raya(mut l, [9.2f32, 4.8, 11.3, 6.9]) }
+        .Montaje => {
+            m.arco(mut l, 4.0, 4.2, 2.0, 0.0, 2.0 * PI)
+            m.arco(mut l, 4.0, 11.8, 2.0, 0.0, 2.0 * PI)
+            m.raya(mut l, [5.6f32, 5.4, 13.8, 12.2])
+            m.raya(mut l, [5.6f32, 10.6, 13.8, 3.8])
+        }
+        .Subtitulos => { m.raya(mut l, [2.4f32, 3.0, 13.6, 3.0, 13.6, 13.0, 2.4, 13.0, 2.4, 3.0]); m.raya(mut l, [5.0f32, 10.0, 8.0, 10.0]); m.raya(mut l, [10.4f32, 10.0, 11.2, 10.0]) }
+        .Sonido => { m.raya(mut l, [2.6f32, 6.6, 2.6, 9.4]); m.raya(mut l, [5.4f32, 4.0, 5.4, 12.0]); m.raya(mut l, [8.2f32, 2.4, 8.2, 13.6]); m.raya(mut l, [11.0f32, 5.0, 11.0, 11.0]); m.raya(mut l, [13.6f32, 7.0, 13.6, 9.0]) }
+        .Color => { m.arco(mut l, 8.0, 9.6, 4.2, -0.5, PI + 0.5); m.raya(mut l, [4.32f32, 7.58, 8.0, 2.0, 11.68, 7.58]) }
+        .Revision => { m.curva(mut l, 1.6, 8.0, 8.0, 1.6, 14.4, 8.0); m.curva(mut l, 1.6, 8.0, 8.0, 14.4, 14.4, 8.0); m.arco(mut l, 8.0, 8.0, 1.9, 0.0, 2.0 * PI) }
+        .Anda => { l.tri_solid(m.p(5.0, 3.0), m.p(13.2, 8.0), m.p(5.0, 13.0), tinta, 0); m.raya(mut l, [5.2f32, 3.4, 12.8, 8.0, 5.2, 12.6, 5.2, 3.4]) }
+        .Para => { g.raya(mut l, [5.4f32, 4.0, 5.4, 12.0]); g.raya(mut l, [10.6f32, 4.0, 10.6, 12.0]) }
+        .Mas => { m.raya(mut l, [8.0f32, 3.4, 8.0, 12.6]); m.raya(mut l, [3.4f32, 8.0, 12.6, 8.0]) }
+        .Menos => m.raya(mut l, [3.4f32, 8.0, 12.6, 8.0])
+        .Sube => { m.raya(mut l, [8.0f32, 13.0, 8.0, 3.4]); m.raya(mut l, [4.2f32, 7.2, 8.0, 3.4, 11.8, 7.2]) }
+        .Baja => { m.raya(mut l, [8.0f32, 2.4, 8.0, 10.2]); m.raya(mut l, [4.6f32, 6.8, 8.0, 10.2, 11.4, 6.8]); m.raya(mut l, [3.0f32, 13.4, 13.0, 13.4]) }
+        .Cierra => { m.raya(mut l, [4.2f32, 4.2, 11.8, 11.8]); m.raya(mut l, [11.8f32, 4.2, 4.2, 11.8]) }
+        .Bien => m.raya(mut l, [3.0f32, 8.6, 6.4, 12.0, 13.2, 4.4])
+        .Vuelve => { m.raya(mut l, [6.0f32, 2.6, 2.8, 5.8, 6.0, 9.0]); m.raya(mut l, [2.8f32, 5.8, 9.6, 5.8]); m.arco(mut l, 9.6, 9.6, 3.8, -PI / 2.0, PI / 2.0); m.raya(mut l, [9.6f32, 13.4, 6.4, 13.4]) }
+        .Duplica => { m.raya(mut l, [5.6f32, 5.6, 13.6, 5.6, 13.6, 13.6, 5.6, 13.6, 5.6, 5.6]); m.raya(mut l, [2.4f32, 10.4, 2.4, 2.4, 10.4, 2.4]) }
+        .Quita => { m.raya(mut l, [2.8f32, 4.4, 13.2, 4.4]); m.raya(mut l, [6.0f32, 4.2, 6.0, 2.4, 10.0, 2.4, 10.0, 4.2]); m.raya(mut l, [4.2f32, 4.6, 5.0, 13.6, 11.0, 13.6, 11.8, 4.6]) }
+        .Alerta => { m.raya(mut l, [8.0f32, 2.2, 14.6, 13.4, 1.4, 13.4, 8.0, 2.2]); m.raya(mut l, [8.0f32, 6.4, 8.0, 9.4]); m.raya(mut l, [8.0f32, 11.4, 8.0, 11.5]) }
+        .Sala => { m.raya(mut l, [2.4f32, 2.4, 6.6, 2.4, 6.6, 6.6, 2.4, 6.6, 2.4, 2.4]); m.raya(mut l, [9.4f32, 2.4, 13.6, 2.4, 13.6, 6.6, 9.4, 6.6, 9.4, 2.4]); m.raya(mut l, [2.4f32, 9.4, 6.6, 9.4, 6.6, 13.6, 2.4, 13.6, 2.4, 9.4]); m.raya(mut l, [9.4f32, 9.4, 13.6, 9.4, 13.6, 13.6, 9.4, 13.6, 9.4, 9.4]) }
+        .Mesa => { g.raya(mut l, [2.8f32, 4.0, 8.4, 4.0]); g.raya(mut l, [5.6f32, 8.0, 13.2, 8.0]); g.raya(mut l, [2.8f32, 12.0, 10.4, 12.0]) }
+        .Maquina => { m.raya(mut l, [2.4f32, 3.4, 13.6, 3.4, 13.6, 12.6, 2.4, 12.6, 2.4, 3.4]); m.raya(mut l, [5.4f32, 3.6, 5.4, 12.4]); m.raya(mut l, [10.6f32, 3.6, 10.6, 12.4]); m.raya(mut l, [5.6f32, 8.0, 10.4, 8.0]) }
+        .Suelo => { m.raya(mut l, [3.0f32, 3.0, 13.0, 3.0, 13.0, 13.0, 3.0, 13.0, 3.0, 3.0]); m.raya(mut l, [3.4f32, 12.6, 12.6, 3.4]) }
+        .Entra => { m.raya(mut l, [2.6f32, 8.0, 10.0, 8.0]); m.raya(mut l, [6.8f32, 4.6, 10.2, 8.0, 6.8, 11.4]); m.raya(mut l, [13.4f32, 3.0, 13.4, 13.0]) }
+        .Sigue => { m.arco(mut l, 8.0, 8.0, 5.4, 0.0, 2.0 * PI); m.arco(mut l, 8.0, 8.0, 1.4, 0.0, 2.0 * PI) }
+    }
+}
+fn icono(mut v: ui.View<Msg>, key: str, cual: Icono, tam: f32, color: u32) {
+    v.canvas_static(key, ui.Size { w: tam, h: tam }) { mut l => traza(mut l, cual, tam, c(color)) }
+}
+/// El icono de un oficio en su ficha de color.
+fn sello(mut v: ui.View<Msg>, key: str, oficio: u64, tam: f32, vivo: bool) {
+    let color = oficio_color(oficio)
+    let st = v.style(ui.Style { corners: .Circle, animate: true, bg: .Some(if vivo { c(color) } else { tinte(color, 0.16) }) })
+    let k = std.f32.round(tam * 0.56)
+    v.stack(key, ui.Box { style: st, w: fijo(tam), h: fijo(tam) }) { mut v =>
+        v.col("c", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => icono(mut v, "i", oficio_icono(oficio), k, if vivo { NEGRO } else { color }) }
+    }
+}
+
+/// La cara de un editor. Despierto trabaja; con los ojos cerrados espera el próximo video.
+fn cara(mut v: ui.View<Msg>, key: str, quien: u64, piel: u32, tam: f32, despierto: bool) {
+    let st = v.style(ui.Style { corners: .Circle, gradient: .Some(ui.Gradient { from: c(piel), to: c(mezcla(piel, NEGRO, 0.22)), vertical: true }) })
+    v.stack(key, ui.Box { style: st, w: fijo(tam), h: fijo(tam) }) { mut v =>
+        v.canvas_static("c", ui.Size { w: tam, h: tam }) { mut l =>
+            let k = tam / 16.0
+            let ojo = Mano { k, st: ui.canvas.StrokeStyle { width: 1.5 * k, ink: c(NEGRO), caps: REDONDA } }
+            let fino = Mano { k, st: ui.canvas.StrokeStyle { width: 0.9 * k, ink: c(NEGRO), caps: REDONDA } }
+            let pelo = Mano { k, st: ui.canvas.StrokeStyle { width: 2.5 * k, ink: c(mezcla(piel, NEGRO, 0.72)) } }
+            let rubor = Mano { k, st: ui.canvas.StrokeStyle { width: 1.7 * k, ink: tinte(0xFF5C7A, 0.55), caps: REDONDA } }
+            if quien == 1 { pelo.arco(mut l, 8.0, 8.0, 6.7, PI + 0.35, 2.0 * PI - 0.35) }
+            if quien == 2 { pelo.arco(mut l, 8.0, 8.0, 6.7, 0.45, PI - 0.45) }
+            if quien == 3 { rubor.raya(mut l, [3.5f32, 9.8, 4.1, 9.8]); rubor.raya(mut l, [11.9f32, 9.8, 12.5, 9.8]) }
+            if quien == 4 { pelo.arco(mut l, 8.0, 8.0, 6.7, PI - 0.5, PI + 1.35); pelo.arco(mut l, 8.0, 8.0, 6.7, -1.35, 0.5) }
+            if quien == 0 { fino.arco(mut l, 5.3, 7.3, 2.2, 0.0, 2.0 * PI); fino.arco(mut l, 10.7, 7.3, 2.2, 0.0, 2.0 * PI); fino.raya(mut l, [7.5f32, 7.1, 8.5, 7.1]) }
+            if despierto {
+                ojo.raya(mut l, [5.5f32, 6.8, 5.5, 7.7])
+                ojo.raya(mut l, [10.5f32, 6.8, 10.5, 7.7])
+                fino.curva(mut l, 6.2, 10.7, 8.0, 12.5, 9.8, 10.7)
+            } else {
+                fino.curva(mut l, 4.5, 7.2, 5.5, 8.4, 6.5, 7.2)
+                fino.curva(mut l, 9.5, 7.2, 10.5, 8.4, 11.5, 7.2)
+                fino.raya(mut l, [7.1f32, 11.2, 8.9, 11.2])
+            }
+        }
+    }
+}
+/// La cara con un anillo del color del oficio que está haciendo, que gira mientras trabaja.
+fn rostro(mut v: ui.View<Msg>, key: str, quien: u64, piel: u32, tam: f32, color: u32, trabaja: bool) {
+    let todo = tam + 12.0
+    v.stack(key, ui.Box { w: fijo(todo), h: fijo(todo) }) { mut v =>
+        v.canvas("a", ui.Size { w: todo, h: todo }) { mut l, _ =>
+            let centro = ui.canvas.Pt { x: todo / 2.0, y: todo / 2.0 }
+            let r = todo / 2.0 - 1.6
+            if trabaja {
+                l.arc(centro, r, 0.0, 2.0 * PI, ui.canvas.StrokeStyle { width: 2.0, ink: tinte(color, 0.25) })
+                l.arc(centro, r, 0.0, 1.9, ui.canvas.StrokeStyle { width: 2.6, ink: c(color), caps: REDONDA, drift: .Spin { rad_per_s: 3.2 } })
+            }
+        }
+        v.col("c", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => cara(mut v, "f", quien, piel, tam, trabaja) }
+    }
+}
+
+/// La tira de oficios: seis tramos que se van llenando de color. Es lo mismo en la sala y en la mesa.
+fn tira(mut v: ui.View<Msg>, key: str, x: Video, w: f32, alto: f32, vivo: bool) {
+    let suelto = x.pasos.len() == 0
+    let n = if suelto { OFICIOS } else { x.pasos.len() }
+    let cada = (w - (n - 1).to_f32() * 3.0) / n.to_f32()
+    v.row(key, ui.Box { w: fijo(w), h: fijo(alto), gap: 3.0 }) { mut v =>
+        for i in 0..n {
+            let color = oficio_color(if suelto { i } else { x.pasos[i].oficio })
+            let aqui = vivo && i == (if suelto { x.oficio } else { x.paso })
+            let hecho = if suelto { x.avance_de(i) >= 1.0 } else { i < x.paso }
+            let casilla = v.style(ui.Style { radius: alto / 2.0, animate: true, clip_children: true, bg: .Some(tinte(color, if hecho { 1.0 } else if aqui { 0.5 } else { 0.24 })) })
+            v.stack("t$i", ui.Box { style: casilla, w: fijo(cada), h: fijo(alto) }) { mut v =>
+                if aqui {
+                    v.canvas("p", ui.Size { w: cada, h: alto }) { mut l, _ =>
+                        l.line(ui.canvas.Pt { x: 0.0, y: alto / 2.0 }, ui.canvas.Pt { x: cada, y: alto / 2.0 }, ui.canvas.StrokeStyle { width: alto, ink: tinte(0xFFFFFF, 0.75), s0: 0.0, s1: 0.35, drift: .Slide { period_ns: 1300000000 } })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Un anillo de avance con su porcentaje adentro.
+fn anillo(s: Panel, mut v: ui.View<Msg>, key: str, tam: f32, avance: f32, color: u32, libre: bool) {
+    let a = v.spring(key, avance, motion.SETTLE)
+    v.stack(key, ui.Box { w: fijo(tam), h: fijo(tam) }) { mut v =>
+        v.canvas("a", ui.Size { w: tam, h: tam }) { mut l, _ =>
+            let centro = ui.canvas.Pt { x: tam / 2.0, y: tam / 2.0 }
+            let r = tam / 2.0 - 3.0
+            l.arc(centro, r, 0.0, 2.0 * PI, ui.canvas.StrokeStyle { width: 5.0, ink: if libre { c(ALZA) } else { tinte(color, 0.2) } })
+            if !libre && a > 0.004 { l.arc(centro, r, -PI / 2.0, -PI / 2.0 + 2.0 * PI * std.num.min(a, 0.9999), ui.canvas.StrokeStyle { width: 5.0, ink: c(color), caps: REDONDA }) }
+        }
+        v.col("n", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            if libre { icono(mut v, "i", .Maquina, 18.0, APAGADO) } else { dice(s, mut v, "t", "${corte.escribe((avance * 100.0).to_f64(), 0)}%", nombre()) }
+        }
+    }
+}

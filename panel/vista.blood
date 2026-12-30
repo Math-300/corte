@@ -1,0 +1,592 @@
+/// Lo que se ve: la barra de arriba y la mesa, donde se trabaja un solo video. La sala, con todos, está en `sala.blood`.
+/// Tres reglas de color: cada oficio tiene el suyo, lo que decide la persona va en brasa y lo elegido en blanco.
+namespace panel
+
+const BARRA: f32 = 62.0
+const LINEA: f32 = 230.0
+const CABEZA: f32 = 104.0
+
+/// Cuántos puntos de pantalla ocupa un segundo en la línea de tiempo.
+pub fn Panel.escala(p: Panel) -> f32 { (p.ancho - CABEZA - 36.0) / std.num.max(p.videos[p.abierto].plan.dura(), 10.0) }
+fn Panel.izq(p: Panel) -> f32 { if p.ancho < 1300.0 { 246.0 } else { 284.0 } }
+fn Panel.der(p: Panel) -> f32 { if p.ancho < 1300.0 { 262.0 } else if p.ancho > 1700.0 { 392.0 } else { 304.0 } }
+fn segundos(x: f32) -> str { "${corte.escribe(x.to_f64(), 1)} s" }
+/// Quien firma un cambio. El puesto de un editor puede cambiar de dueño; la firma no.
+fn Panel.firma(p: Panel, d: Nota) -> str { if d.quien < p.editores.len() { "${p.editores[d.quien].nombre}" } else if d.quien == USTED { "Usted" } else { "${d.firma}" } }
+
+pub fn pantalla(s: Panel, mut v: ui.View<Msg>) {
+    let aire = v.style(ui.Style { gradient: .Some(ui.Gradient { from: c(0x16292D), to: c(HONDO), vertical: true }) })
+    v.col("raiz", ui.Box { style: aire, w: .Fill, h: .Fill }) { mut v =>
+        barra(s, mut v)
+        if s.vista == .Sala { sala(s, mut v) }
+        else {
+            v.row("mesa", ui.Box { w: .Fill, h: .Fill, gap: 10.0, pad: ui.Insets { left: 12.0, top: 0.0, right: 12.0, bottom: 10.0 } }) { mut v =>
+                equipo(s, mut v)
+                centro(s, mut v)
+                biblioteca(s, mut v)
+            }
+            linea(s, mut v)
+        }
+    }
+}
+
+/// Sala o mesa: la pastilla se desliza hasta la elegida.
+fn pestanas(s: Panel, mut v: ui.View<Msg>) {
+    let w: f32 = 96.0
+    let x = v.spring("nav", if s.vista == .Sala { 0.0 } else { w }, motion.GLIDE)
+    let riel = fondo(mut v, HONDO, 12.0)
+    v.stack("nav", ui.Box { style: riel, w: fijo(w * 2.0 + 6.0), h: fijo(40.0) }) { mut v =>
+        puesto_en(mut v, "pz", 3.0 + x) { mut v =>
+            let pastilla = fondo(mut v, TINTA, 9.0)
+            v.rect("p", ui.Box { style: pastilla, w: fijo(w), h: fijo(34.0) })
+            v.decorative()
+        }
+        v.row("b", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets.xy(3.0, 0.0) }) { mut v =>
+            for (key, label, cual, a) in [("sala", "Sala", Icono.Sala, Vista.Sala), ("mesa", "Mesa", Icono.Mesa, Vista.Mesa)] {
+                let toca = v.style(ui.Style { radius: 9.0, hover_bg: .Some(tinte(0xFFFFFF, if s.vista == a { 0.0 } else { 0.07 })) })
+                let color = if s.vista == a { NEGRO } else { TENUE }
+                v.stack(key, ui.Box { w: fijo(w), h: fijo(34.0) }) { mut v =>
+                    v.rect("toca", ui.Box { style: toca, w: .Fill, h: .Fill })
+                    v.on_click(.Mira { v: a })
+                    v.describe_label(label)
+                    v.row("t", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+                        icono(mut v, "i", cual, 15.0, color)
+                        dice(s, mut v, "l", label, nombre().de(color))
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn barra(s: Panel, mut v: ui.View<Msg>) {
+    v.row("barra", ui.Box { w: .Fill, h: fijo(BARRA), align: .Center, gap: 14.0, pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
+        pestanas(s, mut v)
+        // Con la sala vacía no hay video abierto que leer.
+        if s.vista == .Mesa { barra_mesa(s, mut v) } else { barra_sala(s, mut v) }
+    }
+}
+fn barra_sala(s: Panel, mut v: ui.View<Msg>) {
+    let n = s.fila.ocupados()
+    dice(s, mut v, "n", if n == 0 { "Nadie está editando" } else if n == 1 { "1 video en edición" } else { "$n videos en edición" }, grande())
+    v.spacer("a", .Fill, fijo(1.0))
+    if s.aviso != "" { dice(s, mut v, "av", s.aviso, nombre().de(BRASA), s.ancho * 0.36) }
+    let queda = s.fila.queda()
+    if s.trabaja && queda { boton(s, mut v, "va", "Pausar", .Normal, .Trabaja, 0.0, .Para) }
+    else if queda { boton(s, mut v, "va", "Que empiecen los editores", .Accion, .Trabaja, 0.0, .Anda) }
+    else if s.videos.len() > 0 { dice(s, mut v, "va", "No queda nada por editar", suave()) }
+}
+fn barra_mesa(s: Panel, mut v: ui.View<Msg>) {
+    let id = s.abierto
+    let x = s.videos[id]
+    let hay = x.plan.escenas.len()
+    dice(s, mut v, "n", x.nombre, grande(), s.ancho * 0.3)
+    if hay > 0 { dice(s, mut v, "d", "${segundos(x.plan.dura())} en $hay ${if hay == 1 { "escena" } else { "escenas" }}", suave()) }
+    v.spacer("a", .Fill, fijo(1.0))
+    if s.aviso != "" { dice(s, mut v, "av", s.aviso, nombre().de(BRASA), s.ancho * 0.36) }
+    else if x.faltas() > 0 { boton(s, mut v, "fal", if x.faltas() == 1 { "Ver la falta" } else { "Ver ${x.faltas()} faltas" }, .Normal, .Falta, 0.0, .Alerta) }
+    if s.fila.es(id, .Espera) { boton(s, mut v, "aprueba", "Aprobar y hacer el video", if x.faltas() == 0 { .Accion } else { .Normal }, .Aprueba { id }, 0.0, .Bien) }
+    else if s.fila.es(id, .Listo) { boton(s, mut v, "baja", "Bajar el video", .Accion, .Baja { id }, 0.0, .Baja) }
+    else {
+        let texto = if s.fila.es(id, .Haciendo) { "Haciendo el video: ${corte.escribe((x.avance * 100.0).to_f64(), 0)}%" } else if s.fila.es(id, .PorHacer) { "Aprobado, en turno" }
+            else if s.fila.es(id, .PorRevisar) { "Editado: falta que otro lo revise" } else if s.fila.es(id, .EnFila) { "En fila" } else { "" }
+        if texto != "" { dice(s, mut v, "est", texto, nombre()) }
+    }
+}
+
+fn equipo(s: Panel, mut v: ui.View<Msg>) {
+    let id = s.abierto
+    let x = s.videos[id]
+    let st = placa(mut v, 14.0)
+    let w = s.izq() - 28.0
+    let bajo = s.alto < 800.0
+    let ed = match s.fila.fichas.len() { 0 => 99, _ => quien_lo_tiene(s, id) }
+    v.col("equipo", ui.Box { style: st, w: fijo(s.izq()), h: .Fill, gap: 10.0, pad: ui.Insets.all(14.0) }) { mut v =>
+        if ed < s.editores.len() {
+            v.row("quien", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+                rostro(mut v, "f", ed, s.editores[ed].piel, if bajo { 32.0 } else { 40.0 }, oficio_color(x.oficio), s.trabaja)
+                v.col("n", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                    dice(s, mut v, "n", s.editores[ed].nombre, titulo(), w - 62.0)
+                    dice(s, mut v, "h", x.ahora(), suave(), w - 62.0)
+                }
+            }
+        } else {
+            cabeza(s, mut v, "t", "Nadie lo tiene ahora", w)
+        }
+        if bajo { tira(mut v, "tira", x, w, 7.0, s.trabaja && ed < s.editores.len()) }
+        if !bajo {
+            v.col("of", ui.Box { w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                filas(mut v, OFICIOS, 2, 6.0) { mut v, i =>
+                    let vivo = ed < s.editores.len() && x.oficio == i
+                    v.row("o$i", ui.Box { w: fijo((w - 6.0) / 2.0), h: fijo(26.0), align: .Center, gap: 8.0 }) { mut v =>
+                        sello(mut v, "s", i, 22.0, vivo || x.avance_de(i) >= 1.0)
+                        dice(s, mut v, "n", oficio_nombre(i), if vivo { nombre() } else { suave() })
+                    }
+                }
+            }
+        }
+        dice(s, mut v, "t2", "Cambios", titulo())
+        v.stack("caja", ui.Box { w: .Fill, h: .Fill }) { mut v => v.scroll("diario", ui.Box { w: .Fill, h: .Fill, gap: 12.0 }) { mut v =>
+            if x.diario.len() == 0 { parrafo(s, mut v, "nada", "Aquí queda cada cambio con su autor. Desde cualquiera se puede volver atrás.", suave(), w) }
+            for k in 0..std.num.min(x.diario.len(), 60) {
+                let n = x.diario.len() - 1 - k
+                let d = x.diario[n]
+                let nota = v.style(ui.Style { fade_enter: true, animate: true })
+                v.row("d$n", ui.Box { style: nota, w: .Fill, h: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+                    if d.oficio < OFICIOS { sello(mut v, "s", d.oficio, 24.0, false) }
+                    else {
+                        let usted = v.style(ui.Style { corners: .Circle, bg: .Some(c(TINTA)) })
+                        v.col("s", ui.Box { style: usted, w: fijo(24.0), h: fijo(24.0), align: .Center, justify: .Center }) { mut v => dice(s, mut v, "u", "U", nombre().de(NEGRO)) }
+                    }
+                    v.col("q", ui.Box { w: fijo(w - 70.0), h: .Hug, gap: 1.0 }) { mut v =>
+                        parrafo(s, mut v, "t", d.que, nombre(), w - 70.0)
+                        dice(s, mut v, "n", if d.escena > 0 { "${s.firma(d)}, escena ${d.escena}" } else { s.firma(d) }, suave(), w - 70.0)
+                    }
+                    toque(mut v, "v", "Volver a como estaba antes de «${d.que}»", .Vuelve, .Vuelve { n }, 26.0)
+                }
+            }
+            v.spacer("fin", .Fill, fijo(18.0))
+        }
+        if x.diario.len() > 4 { velo(mut v, "velo", VELO, 22.0) } }
+        v.row("pp", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 6.0 }) { mut v =>
+            campo(mut v, "pedido", "Pida un cambio", s.pedido, |move x: ui.FieldChange| -> Msg { Msg.Pedido { c: move x } })
+            boton(s, mut v, "pide", "Pedir", if s.pedido.value != "" { .Accion } else { .Normal }, .Pide)
+        }
+    }
+}
+fn quien_lo_tiene(s: Panel, id: u64) -> u64 {
+    let .Some(i) = s.fila.donde(id) else { return 99 }
+    s.fila.fichas[i].editor
+}
+
+fn centro(s: Panel, mut v: ui.View<Msg>) {
+    let x = s.videos[s.abierto]
+    let vivo = s.fila.en_manos(s.abierto)
+    let color = if vivo { oficio_color(x.oficio) } else { ALZA }
+    let st = placa(mut v, 14.0)
+    let alto = std.num.max(s.alto - BARRA - LINEA - 10.0 - 28.0 - 52.0, 180.0)
+    let ancho = alto * 9.0 / 16.0
+    let resto = s.ancho - s.izq() - s.der() - 24.0 - 20.0 - 28.0 - ancho - 20.0
+    let ficha_w = std.num.clamp(resto * 0.42, 190.0, 260.0)
+    let cambio_w = std.num.min(resto - ficha_w - 20.0, 560.0)
+    let hay = x.plan.escenas.len()
+    v.stack("centro", ui.Box { style: st, w: .Fill, h: .Fill }) { mut v =>
+        // La luz del oficio que trabaja cae sobre la mesa, como la de un monitor.
+        let luz = v.style(ui.Style { radius: 14.0, animate: true, bg: .Some(tinte(color, if !vivo { 0.0 } else if x.brilla { 0.16 } else { 0.05 })) })
+        v.rect("luz", ui.Box { style: luz, w: .Fill, h: .Fill })
+        v.row("dentro", ui.Box { w: .Fill, h: .Fill, gap: 20.0, pad: ui.Insets.all(14.0) }) { mut v =>
+            v.col("visor", ui.Box { w: fijo(ancho), h: .Fill, gap: 10.0 }) { mut v =>
+                v.stack("video", ui.Box { w: fijo(ancho), h: fijo(alto) }) { mut v =>
+                    cuadro(mut v, "s", HUECO_VIDEO, ancho, 12.0)
+                    if hay == 0 {
+                        v.col("vacio", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 12.0 }) { mut v =>
+                            parrafo(s, mut v, "t", if s.fila.es(s.abierto, .EnFila) { "Está en fila. El primer editor libre lo empieza." } else { "El editor está escribiendo la primera escena." }, suave(), ancho - 40.0)
+                        }
+                    }
+                }
+                v.row("mandos", ui.Box { w: .Fill, h: fijo(42.0), align: .Center, gap: 12.0 }) { mut v =>
+                    if hay > 0 {
+                        perilla(mut v, "anda", if s.anda { "Parar" } else { "Reproducir" }, if s.anda { .Para } else { .Anda }, .Anda)
+                        v.row("h", ui.Box { w: .Hug, h: .Hug, align: .End, gap: 6.0 }) { mut v =>
+                            dice(s, mut v, "t", corte.escribe(x.t.to_f64(), 1), grande())
+                            dice(s, mut v, "d", "de ${segundos(x.plan.dura())}", suave())
+                        }
+                    }
+                    v.spacer("e", .Fill, fijo(1.0))
+                    if vivo && ancho > 250.0 { boton(s, mut v, "sigue", "Seguir", una(s.sigue), .Sigue, 0.0, .Sigue) }
+                }
+            }
+            v.stack("ins", ui.Box { w: fijo(ficha_w), h: .Fill }) { mut v => inspector(s, mut v, ficha_w); if s.alto < 800.0 { velo(mut v, "velo", VELO, 26.0) } }
+            if cambio_w > 150.0 && hay > 0 { cambio(s, mut v, cambio_w) }
+        }
+    }
+}
+
+/// El título de un panel: todos a la misma altura y del mismo tamaño.
+fn cabeza(s: Panel, mut v: ui.View<Msg>, key: str, texto: str, w: f32) {
+    v.row(key, ui.Box { w: .Fill, h: fijo(30.0), align: .Center }) { mut v => dice(s, mut v, "t", texto, grande(), w) }
+}
+
+fn rotulo(s: Panel, mut v: ui.View<Msg>, key: str, texto: str) {
+    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0 } }) { mut v => dice(s, mut v, "t", texto, suave()) }
+}
+
+fn inspector(s: Panel, mut v: ui.View<Msg>, w: f32) {
+    let x = s.videos[s.abierto]
+    v.scroll("escena", ui.Box { w: fijo(w), h: .Fill, gap: 6.0 }) { mut v =>
+        if x.plan.escenas.len() == 0 {
+            cabeza(s, mut v, "t", "Escena", w)
+            parrafo(s, mut v, "n", "Aquí se cambia el texto, la duración, el fondo y el sonido de la escena que elija.", suave(), w)
+            return
+        }
+        let e = x.plan.escenas[x.elegida]
+        v.row("cab", ui.Box { w: .Fill, h: fijo(30.0), align: .Center, gap: 6.0 }) { mut v =>
+            dice(s, mut v, "t", "${x.elegida + 1}. ${bonito(e.pieza)}", grande(), w - 72.0)
+            v.spacer("e", .Fill, fijo(1.0))
+            toque(mut v, "dup", "Duplicar la escena", .Duplica, .Duplica, 28.0)
+            toque(mut v, "qui", "Quitar la escena", .Quita, .Quita, 28.0)
+        }
+        for i in 0..x.avisos.len() {
+            let a = x.avisos[i]
+            if a.escena != x.elegida + 1 { continue }
+            let color = if a.falta { FALTA } else { TENUE }
+            let caja = v.style(ui.Style { radius: 9.0, bg: .Some(tinte(color, 0.12)), fade_enter: true })
+            v.row("av$i", ui.Box { style: caja, w: fijo(w), h: .Hug, gap: 8.0, pad: ui.Insets.all(9.0) }) { mut v =>
+                icono(mut v, "i", .Alerta, 16.0, color)
+                parrafo(s, mut v, "t", std.text.replace(a.que, "suelo", "fondo"), if a.falta { mal() } else { suave() }, w - 44.0)
+            }
+        }
+        if e.texto != "" {
+            rotulo(s, mut v, "tl", "Texto")
+            campo(mut v, "texto", "Texto de la escena", s.campo, |move x: ui.FieldChange| -> Msg { Msg.Texto { c: move x } })
+        } else if e.lineas.len() > 0 {
+            rotulo(s, mut v, "ll", "Renglones")
+            for i in 0..e.lineas.len() { parrafo(s, mut v, "l$i", e.lineas[i], nombre(), w) }
+        }
+        rotulo(s, mut v, "dl", "Duración")
+        v.row("d", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+            toque(mut v, "menos", "Menos tiempo", .Menos, .Dura { mas: false })
+            dice(s, mut v, "n", segundos(e.dura), titulo())
+            toque(mut v, "mas", "Más tiempo", .Mas, .Dura { mas: true })
+        }
+        if e.se_ve() {
+            rotulo(s, mut v, "ql", "Encuadre")
+            v.row("q", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+                boton(s, mut v, "lleno", "Lleno", una(e.encuadre != "entero"), .Encuadre { n: 0 })
+                boton(s, mut v, "entero", "Entera", una(e.encuadre == "entero"), .Encuadre { n: 1 })
+            }
+            if e.encuadre != "entero" {
+                v.row("m", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+                    toque(mut v, "izq", "Mirar más a la izquierda", .Menos, .Lado { a: -0.2 })
+                    dice(s, mut v, "n", hacia(e.mira), nombre())
+                    toque(mut v, "der", "Mirar más a la derecha", .Mas, .Lado { a: 0.2 })
+                }
+            }
+        }
+        if !e.se_ve() || e.encuadre == "entero" { rotulo(s, mut v, "fl", "Fondo") }
+        if !e.se_ve() || e.encuadre == "entero" { v.row("f", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+            let ss = corte.suelos()
+            for i in 0..ss.len() { boton(s, mut v, "s$i", if i == 0 { "Base" } else if i == 1 { "Inverso" } else { "Lleno" }, una(ss[i] == e.suelo), .Suelo { n: i }) }
+        } }
+        v.spacer("sp", .Fill, fijo(2.0))
+        lleva(s, mut v, "ll1", "Transición", bonito(e.entra), .Entra, 0x5B8CFF, .Entradas, w)
+        lleva(s, mut v, "ll2", "Sonido", if e.sonido == "auto" { "Automático" } else if e.sonido == "no" { "Ninguno" } else { bonito(e.sonido) }, .Sonido, 0x35D6A0, .Sonidos, w)
+        if e.pieza == "voz" { lleva(s, mut v, "ll3", "Subtítulos", if e.subtitulo == "" { "Caja" } else { bonito(e.subtitulo) }, .Subtitulos, 0xB98CFF, .Subtitulos, w) }
+    }
+}
+
+fn hacia(mira: f32) -> str {
+    if mira == 0.0 { "Centro" } else if mira < 0.0 { "Izquierda ${(0.0 - mira * 100.0 + 0.5).to_u32()} %" } else { "Derecha ${(mira * 100.0 + 0.5).to_u32()} %" }
+}
+
+/// Un dato de la escena que se cambia en la biblioteca: tocarlo abre ese cajón.
+fn lleva(s: Panel, mut v: ui.View<Msg>, key: str, label: str, valor: str, cual: Icono, color: u32, cajon: Cajon, w: f32) {
+    let st = v.style(ui.Style { radius: 9.0, animate: true, bg: .Some(tinte(ALZA, 0.55)), hover_bg: .Some(c(RAYA)) })
+    v.stack(key, ui.Box { w: fijo(w), h: fijo(36.0) }) { mut v =>
+        v.rect("toca", ui.Box { style: st, w: .Fill, h: .Fill })
+        v.on_click(.Abre { c: cajon })
+        v.describe_label("$label: $valor")
+        v.row("t", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 9.0, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            icono(mut v, "i", cual, 15.0, color)
+            dice(s, mut v, "l", label, suave())
+            v.spacer("e", .Fill, fijo(1.0))
+            dice(s, mut v, "v", valor, nombre(), w - 60.0 - s.mide(label, suave()))
+        }
+    }
+}
+
+/// Lo último que le hicieron a la escena elegida: quién, qué, y cómo se veía antes.
+fn cambio(s: Panel, mut v: ui.View<Msg>, w: f32) {
+    let x = s.videos[s.abierto]
+    v.col("cambio", ui.Box { w: fijo(w), h: .Fill, gap: 8.0 }) { mut v =>
+        cabeza(s, mut v, "t", "Último cambio", w)
+        let .Some(k) = x.ultimo() else { parrafo(s, mut v, "n", "Esta escena está recién hecha: todavía no tiene un antes.", suave(), w); return }
+        let d = x.diario[k]
+        parrafo(s, mut v, "h", "${s.firma(d)}: ${d.que}", suave(), w, 3)
+        let m = (w - 10.0) / 2.0
+        let solo = x.sin_verse(k)
+        let otro = d.antes.estilo != x.plan.estilo
+        if solo != "" { dice(s, mut v, "solo", solo, Papel { tam: 22.0, cara: ui.FACE_SEMIBOLD, color: TINTA }, w) }
+        else { v.row("dos", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            v.col("a", ui.Box { w: fijo(m), h: .Hug, gap: 6.0 }) { mut v => cuadro(mut v, "c", HUECO_ANTES, m, 8.0); dice(s, mut v, "t", if otro { "Antes, ${bonito(d.antes.estilo)}" } else { "Antes" }, suave(), m) }
+            v.col("b", ui.Box { w: fijo(m), h: .Hug, gap: 6.0 }) { mut v => cuadro(mut v, "c", HUECO_AHORA, m, 8.0); dice(s, mut v, "t", if otro { "Ahora, ${bonito(x.plan.estilo)}" } else { "Ahora" }, nombre(), m) }
+        } }
+        boton(s, mut v, "v", "Dejarlo como antes", .Normal, .Vuelve { n: k }, 0.0, .Vuelve)
+        let previos: Vec<u64> = []
+        for i in 0..k { if x.diario[k - 1 - i].escena == x.elegida + 1 && previos.len() < 5 { previos.push(k - 1 - i) } }
+        if previos.len() == 0 { return }
+        rotulo(s, mut v, "pt", "Antes de eso, en esta escena")
+        v.scroll("prev", ui.Box { w: .Fill, h: .Fill, gap: 7.0 }) { mut v =>
+            for n in previos {
+                v.row("p$n", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+                    let punto = fondo(mut v, oficio_color(x.diario[n].oficio), 3.0)
+                    v.rect("p", ui.Box { style: punto, w: fijo(6.0), h: fijo(6.0) })
+                    dice(s, mut v, "t", x.diario[n].que, nombre(), w - 14.0)
+                }
+            }
+        }
+    }
+}
+
+fn biblioteca(s: Panel, mut v: ui.View<Msg>) {
+    let x = s.videos[s.abierto]
+    let st = placa(mut v, 14.0)
+    let w = s.der() - 28.0
+    let tres = (w - 16.0) / 3.0
+    let dos = (w - 6.0) / 2.0
+    v.col("biblio", ui.Box { style: st, w: fijo(s.der()), h: .Fill, gap: 8.0, pad: ui.Insets.all(14.0) }) { mut v =>
+        let cual = if s.cajon == .Estilos { "Estilos" } else if s.cajon == .Subtitulos { "Subtítulos" } else if s.cajon == .Piezas { "Piezas" } else if s.cajon == .Entradas { "Transiciones" } else { "Sonidos" }
+        cabeza(s, mut v, "t", cual, w)
+        // Cinco cajones en una sola fila: el icono dice cuál es y el título de arriba lo nombra.
+        v.row("caj", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            for (key, label, dibujo, cajon) in [("es", "Estilos", Icono.Color, Cajon.Estilos), ("su", "Subtítulos", Icono.Subtitulos, Cajon.Subtitulos), ("pi", "Piezas", Icono.Sala, Cajon.Piezas), ("en", "Transiciones", Icono.Entra, Cajon.Entradas), ("so", "Sonidos", Icono.Sonido, Cajon.Sonidos)] {
+                let puesto = s.cajon == cajon
+                let bs = v.style(ui.Style { radius: 9.0, animate: true, bg: .Some(if puesto { c(TINTA) } else { tinte(ALZA, 0.55) }), hover_bg: .Some(c(if puesto { TINTA } else { RAYA })) })
+                v.stack(key, ui.Box { w: fijo((w - 24.0) / 5.0), h: fijo(36.0) }) { mut v =>
+                    v.rect("toca", ui.Box { style: bs, w: .Fill, h: .Fill })
+                    v.on_click(.Abre { c: cajon })
+                    v.describe_label(label)
+                    v.col("i", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => icono(mut v, "i", dibujo, 17.0, if puesto { NEGRO } else { TINTA }) }
+                }
+            }
+        }
+        let hay = x.plan.escenas.len() > 0
+        let que = if s.cajon == .Estilos { if hay { "Elegir uno cambia todo el video." } else { "Cómo se ve cada estilo." } }
+            else if s.cajon == .Subtitulos { "Cómo se lee la voz en la escena elegida." }
+            else if s.cajon == .Piezas { "Toque una y entra después de la escena elegida." }
+            else if s.cajon == .Entradas { "Cómo llega la escena elegida." }
+            else { "Suena al tocarlo y queda en la escena elegida." }
+        parrafo(s, mut v, "que", que, suave(), w)
+        if s.cajon == .Estilos {
+            v.scroll("c0", ui.Box { w: .Fill, h: .Fill, gap: 10.0 }) { mut v =>
+                let n = corte.estilos()
+                filas(mut v, n.len(), 3, 8.0) { mut v, i => ficha(s, mut v, "e$i", HUECO_ESTILO + i.to_u32(), bonito(n[i]), tres, x.plan.estilo == n[i], .Estilo { n: i }) }
+            }
+        }
+        if s.cajon == .Subtitulos {
+            v.scroll("c1", ui.Box { w: .Fill, h: .Fill, gap: 10.0 }) { mut v =>
+                let n = corte.subtitulos()
+                let puesto = if hay { "${x.plan.escenas[x.elegida].subtitulo}" } else { "" }
+                filas(mut v, n.len(), 3, 8.0) { mut v, i => ficha(s, mut v, "s$i", HUECO_SUBT + i.to_u32(), bonito(n[i]), tres, puesto == n[i], .Subtitulo { n: i }) }
+            }
+        }
+        if s.cajon == .Piezas {
+            v.scroll("c2", ui.Box { w: .Fill, h: .Fill, gap: 10.0 }) { mut v =>
+                let n = corte.piezas()
+                filas(mut v, n.len(), 3, 8.0) { mut v, i => ficha(s, mut v, "p$i", HUECO_PIEZA + i.to_u32(), bonito(n[i]), tres, false, .Agrega { n: i }) }
+            }
+        }
+        if s.cajon == .Entradas {
+            v.scroll("c3", ui.Box { w: .Fill, h: .Fill, gap: 6.0 }) { mut v =>
+                let n = corte.entradas()
+                let puesta = if hay { "${x.plan.escenas[x.elegida].entra}" } else { "" }
+                filas(mut v, n.len(), 2, 6.0) { mut v, i => boton(s, mut v, "t$i", bonito(n[i]), if puesta == n[i] { .Puesto } else { .Normal }, .Entra { n: i }, dos) }
+            }
+        }
+        if s.cajon == .Sonidos {
+            v.scroll("c4", ui.Box { w: .Fill, h: .Fill, gap: 6.0 }) { mut v =>
+                let n = sonido.nombres()
+                let puesto = if hay { "${x.plan.escenas[x.elegida].sonido}" } else { "" }
+                filas(mut v, n.len() + 2, 2, 6.0) { mut v, i =>
+                    let label = if i == 0 { "Automático" } else if i == 1 { "En silencio" } else { bonito(n[i - 2]) }
+                    let es = if i == 0 { puesto == "auto" } else if i == 1 { puesto == "no" } else { puesto == n[i - 2] }
+                    boton(s, mut v, "u$i", label, if es { .Puesto } else { .Normal }, .Suena { n: i }, dos)
+                }
+            }
+        }
+    }
+}
+
+/// Algo puesto a `x` puntos del borde izquierdo de un `stack`.
+fn puesto_en(mut v: ui.View<Msg>, key: str, x: f32, pone: (mut ui.View<Msg>) -> ()) {
+    v.row(key, ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: std.num.max(x, 0.0), top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v => pone(mut v) }
+}
+
+fn pista(s: Panel, mut v: ui.View<Msg>, key: str, label: str, dibujo: Icono, color: u32, alto: f32, vacia: str, pone: (mut ui.View<Msg>) -> ()) {
+    let riel = v.style(ui.Style { radius: 9.0, bg: .Some(tinte(HONDO, if vacia == "" { 0.75 } else { 0.35 })), clip_children: true })
+    v.row(key, ui.Box { w: .Fill, h: fijo(alto), align: .Center }) { mut v =>
+        v.row("n", ui.Box { w: fijo(CABEZA - 18.0), h: .Hug, align: .Center, gap: 7.0 }) { mut v => icono(mut v, "i", dibujo, 13.0, color); dice(s, mut v, "t", label, suave()) }
+        v.stack("r", ui.Box { style: riel, w: .Fill, h: .Fill }) { mut v =>
+            if vacia != "" { puesto_en(mut v, "sin", 12.0) { mut v => dice(s, mut v, "t", vacia, suave()) } }
+            pone(mut v)
+        }
+    }
+}
+
+fn linea(s: Panel, mut v: ui.View<Msg>) {
+    let x = s.videos[s.abierto]
+    let base = placa(mut v, 0.0)
+    let esc = s.escala()
+    let hay = x.plan.escenas.len()
+    v.stack("linea", ui.Box { style: base, w: .Fill, h: fijo(LINEA) }) { mut v =>
+        v.col("pistas", ui.Box { w: .Fill, h: .Fill, gap: 6.0, pad: ui.Insets { left: 18.0, top: 7.0, right: 18.0, bottom: 10.0 } }) { mut v =>
+            v.row("regla", ui.Box { w: .Fill, h: fijo(24.0) }) { mut v =>
+                v.spacer("n", fijo(CABEZA - 18.0), fijo(1.0))
+                v.stack("r", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                    let toca = v.style(ui.Style { hover_bg: .Some(tinte(0xFFFFFF, 0.05)), radius: 6.0 })
+                    v.rect("toca", ui.Box { style: toca, w: .Fill, h: .Fill })
+                    v.describe_label("Momento del video")
+                    v.on_drag(|ev: ui.DragEvent| -> Option<Msg> { if ev.kind is .Cancel { .None } else { .Some(Msg.Ve { t: (ev.x - ev.rect.x) / esc }) } })
+                    let total = std.num.max(x.plan.dura(), 10.0)
+                    let cada: u64 = if esc < 26.0 { 4 } else { 2 }
+                    let k: u64 = 0
+                    while k.to_f32() * esc < total * esc - 24.0 {
+                        puesto_en(mut v, "k$k", k.to_f32() * esc) { mut v =>
+                            let raya = fondo(mut v, RAYA, 0.0)
+                            v.row("m", ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 6.0 }) { mut v =>
+                                v.rect("r", ui.Box { style: raya, w: fijo(1.0), h: fijo(12.0) })
+                                dice(s, mut v, "t", "$k s", suave())
+                            }
+                        }
+                        k += cada
+                    }
+                }
+            }
+            pista(s, mut v, "p1", "Escenas", .Mesa, 0x5B8CFF, 100.0, if hay == 0 { "Las escenas aparecen aquí a medida que el editor las escribe. También puede agregar una desde Piezas." } else { "" }) { mut v =>
+                v.row("fila", ui.Box { w: .Fill, h: .Fill }) { mut v => for i in 0..hay { trozo(s, mut v, i, esc) } }
+            }
+            pista(s, mut v, "p2", "Grabación", .Sigue, GRABADO, 26.0, if x.graba() { "" } else { "Este video no lleva grabación" }) { mut v => grabado(s, mut v, x, esc) }
+            pista(s, mut v, "p3", "Efectos", .Sonido, 0x35D6A0, 36.0, if x.puestos.len() == 0 { "Los efectos caen solos donde algo golpea" } else { "" }) { mut v => efectos(s, mut v, x, esc) }
+        }
+        let moviendo = s.lleva > 0 && s.lleva <= hay && s.lleva_px * s.lleva_px > 36.0
+        if hay > 0 && !moviendo {
+            let aguja = v.style(ui.Style { bg: .Some(c(BRASA)), radius: 1.0, overlay: true, blocks_input: false })
+            v.col("ag", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: CABEZA + x.t * esc - 1.0, top: 28.0, right: 0.0, bottom: 10.0 } }) { mut v =>
+                v.rect("a", ui.Box { style: aguja, w: fijo(2.0), h: .Fill })
+                v.decorative()
+            }
+            let tirador = v.style(ui.Style { bg: .Some(c(BRASA)), radius: 4.0, overlay: true, blocks_input: false })
+            v.col("tir", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: CABEZA + x.t * esc - 6.0, top: 17.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                v.rect("a", ui.Box { style: tirador, w: fijo(12.0), h: fijo(13.0) })
+                v.decorative()
+            }
+        }
+        if moviendo {
+            let i = s.lleva - 1
+            let a = x.en(std.num.max(x.desde(i) + x.plan.escenas[i].dura / 2.0 + s.lleva_px / esc, 0.0))
+            let en = if a > i { x.desde(a + 1) } else { x.desde(a) }
+            let va = v.style(ui.Style { bg: .Some(c(RAYA)), radius: 9.0, border_w: 2.0, border: .Some(c(TINTA)), shadow_blur: 18.0, shadow_dy: 8.0, shadow_alpha: 0.5, overlay: true, blocks_input: false })
+            v.col("va", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(CABEZA + x.desde(i) * esc + s.lleva_px, 0.0), top: 10.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                let w = std.num.max(x.plan.escenas[i].dura * esc, 150.0) - 2.0
+                let escrito = v.style(ui.Style { color: .Some(c(TINTA)), overlay: true, blocks_input: false, font: ui.Font { face: ui.FACE_MEDIUM, size_pt: 13.5, explicit_face: true } })
+                let texto = "${bonito(x.plan.escenas[i].pieza)}, al puesto ${a + 1}"
+                v.stack("st", ui.Box { w: fijo(w), h: fijo(34.0) }) { mut v =>
+                    v.rect("a", ui.Box { style: va, w: .Fill, h: .Fill })
+                    if s.mide(texto, nombre()) < w - 16.0 {
+                        v.col("n", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.xy(9.0, 8.0) }) { mut v => v.text_box("t", texto, fijo(s.mide(texto, nombre())), fijo(19.0), escrito) }
+                    }
+                }
+            }
+            let cae = v.style(ui.Style { bg: .Some(c(BRASA)), radius: 2.0, overlay: true, blocks_input: false })
+            v.col("cae", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: CABEZA + en * esc - 2.0, top: 37.0, right: 0.0, bottom: 125.0 } }) { mut v =>
+                v.rect("a", ui.Box { style: cae, w: fijo(4.0), h: .Fill })
+                v.decorative()
+            }
+        }
+    }
+}
+
+/// Cada efecto es una onda corta, más alta cuanto más pesa.
+const GRABADO: u32 = 0xFFB938
+
+fn Video.graba(x: Video) -> bool { for e in x.plan.escenas { if e.toma != "" { return true } }; false }
+
+/// Los trozos de la grabación, cada uno con el minuto de donde sale. Sigue debajo de una pieza que tapa la imagen: ahí la voz no para.
+fn grabado(s: Panel, mut v: ui.View<Msg>, x: Video, esc: f32) {
+    let en: f32 = 0.0
+    for i in 0..x.plan.escenas.len() {
+        let e = x.plan.escenas[i]
+        if e.toma != "" {
+            let w = std.num.max(e.dura * esc - 3.0, 3.0)
+            let st = v.style(ui.Style { radius: 6.0, bg: .Some(tinte(GRABADO, if e.se_ve() { 0.34 } else { 0.16 })) })
+            let d = e.desde.to_u32()
+            let label = "${d / 60}:${if d % 60 < 10 { "0" } else { "" }}${d % 60}"
+            puesto_en(mut v, "g$i", en) { mut v =>
+                v.row("m", ui.Box { style: st, w: fijo(w), h: .Fill, align: .Center, pad: ui.Insets { left: 8.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    if s.mide(label, suave()) < w - 12.0 { dice(s, mut v, "t", label, suave()) }
+                }
+            }
+        }
+        en += e.dura * esc
+    }
+}
+
+fn efectos(s: Panel, mut v: ui.View<Msg>, x: Video, esc: f32) {
+    let n = x.puestos.len()
+    for i in 0..n {
+        let q = x.puestos[i]
+        let en = q.t * esc
+        let libre = (if i + 1 < n { x.puestos[i + 1].t * esc } else { 10000.0 }) - en - 28.0
+        let label = bonito(q.cual)
+        let suena = x.t >= q.t && x.t < q.t + 0.25
+        puesto_en(mut v, "q$i", en) { mut v =>
+            v.row("m", ui.Box { w: .Hug, h: .Hug, align: .Center, gap: 6.0 }) { mut v =>
+                v.canvas_static("o", ui.Size { w: 17.0, h: 28.0 }) { mut l =>
+                    let alto: f32 = if q.peso > 1 { 12.0 } else { 7.5 }
+                    let k: u64 = 0
+                    for f in [1.0f32, 0.62, 0.86, 0.4, 0.22] {
+                        let px = 1.5 + k.to_f32() * 3.4
+                        l.line(ui.canvas.Pt { x: px, y: 14.0 - alto * f }, ui.canvas.Pt { x: px, y: 14.0 + alto * f }, ui.canvas.StrokeStyle { width: 2.0, ink: tinte(0x35D6A0, if suena { 1.0 } else { 0.8 }), caps: REDONDA })
+                        k += 1
+                    }
+                }
+                if s.mide(label, suave()) < libre { dice(s, mut v, "t", label, if suena { nombre() } else { suave() }) }
+            }
+        }
+    }
+}
+
+/// Una escena en la línea de tiempo: su cuadro, su nombre, con qué oficio se tocó de último y quién está en ella ahora.
+fn trozo(s: Panel, mut v: ui.View<Msg>, i: u64, esc: f32) {
+    let x = s.videos[s.abierto]
+    let e = x.plan.escenas[i]
+    let w = std.num.max(e.dura * esc, 14.0) - 3.0
+    let elegida = x.elegida == i
+    let aqui = s.fila.en_manos(s.abierto) && x.escena == i + 1
+    let falta = x.falta_en(i)
+    let se_va = s.lleva == i + 1 && s.lleva_px * s.lleva_px > 36.0
+    let mano = if i < x.manos.len() { x.manos[i] } else { USTED }
+    let color = oficio_color(if aqui { x.oficio } else { mano })
+    let caja = v.style(ui.Style {
+        radius: 9.0, animate: true
+        bg: .Some(if se_va { c(HONDO) } else { c(mezcla(MESA, color, if aqui && x.brilla { 0.5 } else if aqui { 0.34 } else if elegida { 0.26 } else { 0.15 })) })
+        hover_bg: .Some(if se_va { c(HONDO) } else { c(mezcla(MESA, color, 0.32)) })
+        border_w: if elegida || aqui { 2.0 } else { 1.0 }, border: .Some(if se_va { c(RAYA) } else if elegida { c(TINTA) } else { tinte(color, if aqui { 1.0 } else { 0.4 }) })
+    })
+    v.stack("z$i", ui.Box { w: fijo(w + 3.0), h: .Fill, pad: ui.Insets { left: 0.0, top: 0.0, right: 3.0, bottom: 0.0 } }) { mut v =>
+        v.rect("toca", ui.Box { style: caja, w: .Fill, h: .Fill })
+        v.on_click(.Elige { i })
+        v.describe_label("Escena ${i + 1}: ${e.pieza}")
+        v.on_drag(|ev: ui.DragEvent| -> Option<Msg> { .Some(Msg.Lleva { i, k: ev.kind, px: ev.dx }) })
+        if !se_va { v.row("dentro", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 10.0, pad: ui.Insets { left: 9.0, top: 6.0, right: 10.0, bottom: 6.0 } }) { mut v =>
+            let pide = s.mide(bonito(e.pieza), titulo())
+            let solo = pide > w - 78.0 && pide <= w - 21.0
+            if w > 64.0 && !solo { cuadro(mut v, "mini", HUECO_ESCENA + i.to_u32(), 47.0, 5.0) }
+            if w > 112.0 || solo {
+                let tw = if solo { w - 21.0 } else { w - 78.0 }
+                v.col("q", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                    dice(s, mut v, "n", bonito(e.pieza), titulo(), tw)
+                    dice(s, mut v, "d", segundos(e.dura), suave(), tw)
+                    if falta { v.row("f", ui.Box { w: .Hug, h: .Hug, align: .Center, gap: 5.0 }) { mut v => icono(mut v, "i", .Alerta, 13.0, FALTA); dice(s, mut v, "f", "Falta", mal(), tw - 18.0) } }
+                    else if aqui && s.mide(oficio_nombre(x.oficio), nombre()) <= tw { dice(s, mut v, "f", oficio_nombre(x.oficio), nombre().de(color), tw) }
+                    else if aqui { icono(mut v, "f", oficio_icono(x.oficio), 14.0, color) }
+                    else if e.entra != "corte" { dice(s, mut v, "e", bonito(e.entra), suave(), tw) }
+                }
+            }
+        } }
+        // La luz que recorre la escena mientras alguien la trabaja.
+        if aqui && !se_va && s.trabaja {
+            v.col("luz", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 2.0 } }) { mut v =>
+                v.canvas("l", ui.Size { w: std.num.max(w - 16.0, 1.0), h: 3.0 }) { mut l, _ =>
+                    l.line(ui.canvas.Pt { x: 0.0, y: 1.5 }, ui.canvas.Pt { x: std.num.max(w - 16.0, 1.0), y: 1.5 }, ui.canvas.StrokeStyle { width: 3.0, ink: c(color), caps: REDONDA, s0: 0.0, s1: 0.3, drift: .Slide { period_ns: 1500000000 } })
+                }
+            }
+        }
+        v.row("tira", ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v =>
+            let asa = v.style(ui.Style { hover_bg: .Some(c(TINTA)), radius: 4.0 })
+            v.rect("asa", ui.Box { style: asa, w: fijo(8.0), h: .Fill })
+            v.describe_label("Estirar la escena ${i + 1}")
+            v.on_drag(|ev: ui.DragEvent| -> Option<Msg> { .Some(Msg.Estira { i, k: ev.kind, px: ev.dx }) })
+        }
+    }
+}

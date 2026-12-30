@@ -1,0 +1,133 @@
+/// (Corte) La imagen HDR de un celular (BT.2020, en HLG o PQ) a píxeles SDR BT.709.
+///
+/// El blanco de referencia (203 nits, BT.2408) vale 1. Hasta la mitad de esa luz, donde vive la piel, nada cambia; de ahí en
+/// adelante una rodilla suave acomoda los brillos: el blanco de referencia queda en 234 de 255 y 1000 nits en 255. Va canal por
+/// canal, así que lo muy brillante se aclara hacia blanco en vez de quedarse anaranjado.
+// ponytail: una sola curva para todo. No se mira el brillo que declara el archivo (MaxCLL, HDR10+, Dolby Vision): del perfil 8.4 se
+// toma su capa HLG tal cual, y en PQ lo que pase de 1000 nits sale blanco.
+namespace kilat.gfx
+
+priv const BLANCO: f64 = 203.0
+priv const CODO: f64 = 0.5
+/// La señal se busca en 4096 pasos. La luz, por sus propios bits: 256 pasos cada vez que se dobla, desde 2^-22 hasta 2^4.
+priv const SENAL: u64 = 4096
+priv const OCTAVAS: u64 = 26
+priv const PASOS: u64 = 256
+priv const PISO: u32 = 105 << 8
+
+/// Las tablas de una curva: de señal a luz, cuánto la sube la pantalla según el brillo del punto, y de luz a byte.
+pub struct Tonos { luz: Vec<f32>, sube: Vec<f32>, sale: Vec<u8> }
+
+/// `curva` es el código de la norma: 16 es PQ y 18 es HLG.
+pub fn Tonos.de(curva: u32) -> Tonos {
+    let t = Tonos { luz: [], sube: [], sale: [] }
+    for i in 0..SENAL {
+        let e = i.to_f64() / (SENAL - 1).to_f64()
+        t.luz.push(((if curva == 16 { de_pq(e) } else { 1000.0 * de_hlg(e) }) / BLANCO).to_f32())
+    }
+    for i in 0..OCTAVAS * PASOS {
+        let x = std.f64.pow(2.0, (i / PASOS).to_f64() - 22.0) * (1.0 + ((i % PASOS).to_f64() + 0.5) / PASOS.to_f64())
+        // HLG guarda la luz de la escena. Una pantalla de 1000 nits la sube así.
+        t.sube.push(if curva == 16 { 1.0 } else { std.f64.pow(x * BLANCO / 1000.0, 0.2).to_f32() })
+        t.sale.push(std.f64.round(255.0 * std.f64.pow(rodilla(x), 1.0 / 2.4)).to_u8())
+    }
+    t
+}
+priv fn de_hlg(e: f64) -> f64 { if e <= 0.5 { e * e / 3.0 } else { (std.f64.exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12.0 } }
+priv fn de_pq(e: f64) -> f64 {
+    let p = std.f64.pow(e, 32.0 / 2523.0)
+    10000.0 * std.f64.pow(std.f64.max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 8192.0 / 1305.0)
+}
+priv fn rodilla(x: f64) -> f64 { if x <= CODO { x } else { CODO + (1.0 - CODO) * (1.0 - std.f64.exp((CODO - x) / (1.0 - CODO))) } }
+
+/// En qué casilla de las tablas cae una luz.
+@inline(always) @overflow(wrap) priv fn casilla(x: f32) -> u64 {
+    ((std.f32.min(std.f32.max(x, 0.0000002384186), 15.99).to_bits() >> 15) - PISO).to_u64()
+}
+@inline(always) priv fn nivel(v: i32) -> u64 { std.num.min(std.num.max(v >> 14, 0), 4095).to_u64() }
+
+/// Los números enteros que pasan de brillo y color a señal, para una profundidad y un rango.
+@derive(Copy)
+struct Pesos { negro: i32, medio: i32, y: i32, vr: i32, ug: i32, vg: i32, ub: i32 }
+priv fn fijo(x: f64) -> i32 { std.f64.round(x).to_i32() }
+fn Pesos.de(bits: u64, lleno: bool) -> Pesos {
+    let uno = 1u64 << (bits - 8)
+    let (alto, ancho) = if lleno { (256 * uno - 1, 256 * uno - 1) } else { (219 * uno, 224 * uno) }
+    let (a, c) = (4095.0 * 16384.0 / alto.to_f64(), 4095.0 * 16384.0 / ancho.to_f64())
+    Pesos { negro: if lleno { 0 } else { (16 * uno).to_i32() }, medio: (128 * uno).to_i32(), y: fijo(a), vr: fijo(1.4746 * c), ug: fijo(-0.16455313 * c), vg: fijo(-0.57135313 * c), ub: fijo(1.8814 * c) }
+}
+
+/// Los píxeles de un cuadro HDR de `bits` bits. `s` trae el brillo de cada punto y después los dos planos de color, a la mitad.
+pub fn from_hdr(s: [u16], w: u32, h: u32, bits: u64, lleno: bool, t: Tonos) -> Vec<u8> needs { std.tasks.Tasks } {
+    let (wide, high) = (w.to_u64(), h.to_u64())
+    let out: Vec<u8> = Vec.zeroed_u8(wide * high * 4)
+    let k = Pesos.de(bits, lleno)
+    let to = out.view_of_mut()
+    std.tasks.par_for_chunks_mut(mut to, wide * 4 * 32, |i: u64, mut o: [u8]| -> () {
+        for j in 0..o.len() / (wide * 4) {
+            let y = i * 32 + j
+            let u = wide * high + y / 2 * (wide / 2)
+            let v = u + wide * high / 4
+            fila_hdr(s[y * wide..(y + 1) * wide], s[u..u + wide / 2], s[v..v + wide / 2], k, t, mut o[j * wide * 4..(j + 1) * wide * 4])
+        }
+    })
+    out
+}
+@overflow(wrap) fn fila_hdr(y: [u16], u: [u16], v: [u16], k: Pesos, t: Tonos, mut o: [u8]) {
+    for i in 0..y.len() {
+        let (cb, cr) = (u[i / 2].to_i32() - k.medio, v[i / 2].to_i32() - k.medio)
+        let claro = (y[i].to_i32() - k.negro) * k.y + 8192
+        let r = t.luz[nivel(claro + cr * k.vr)]
+        let g = t.luz[nivel(claro + cb * k.ug + cr * k.vg)]
+        let b = t.luz[nivel(claro + cb * k.ub)]
+        let m = t.sube[casilla(0.2627 * r + 0.678 * g + 0.0593 * b)]
+        // De los colores de BT.2020 a los de BT.709. Lo que no cabe se recorta.
+        o[i * 4] = t.sale[casilla(m * (1.660491 * r - 0.587641 * g - 0.07285 * b))]
+        o[i * 4 + 1] = t.sale[casilla(m * (1.1329 * g - 0.12455 * r - 0.00835 * b))]
+        o[i * 4 + 2] = t.sale[casilla(m * (1.11873 * b - 0.018151 * r - 0.100579 * g))]
+        o[i * 4 + 3] = 255
+    }
+}
+
+/// Un cuadro liso de 4x2 y el color que sale.
+priv fn liso(y: u16, u: u16, v: u16, curva: u32) -> [u8; 3] needs { std.tasks.Tasks } {
+    let s: Vec<u16> = [y, y, y, y, y, y, y, y, u, u, v, v]
+    let o = from_hdr(s, 4, 2, 10, false, Tonos.de(curva))
+    [o[28], o[29], o[30]]
+}
+test "HDR: negro, gris medio, blanco de referencia y tope caen donde deben, en HLG y en PQ" {
+    provide { std.tasks.PoolTasks } {
+        // BT.2408: el gris de 18 % va al 38 % en HLG y PQ, el blanco de referencia al 75 % y al 58 %.
+        for (curva, gris, blanco) in [(18u32, 397u16, 721u16), (16, 397, 573)] {
+            assert liso(64, 512, 512, curva) == [0u8, 0, 0]
+            assert liso(940, 512, 512, curva) == [255u8, 255, 255]
+            let g = liso(gris, 512, 512, curva)
+            assert g[0] == g[1] && g[1] == g[2]
+            assert g[1] >= 104 && g[1] <= 112
+            let b = liso(blanco, 512, 512, curva)
+            assert b[1] >= 232 && b[1] <= 236
+        }
+        // De negro a tope nunca baja.
+        let antes = 0u8
+        for y in 64..941u64 { let c = liso(y.to_u16(), 512, 512, 18); assert c[0] >= antes; antes = c[0] }
+    }
+}
+test "HDR: piel, cielo y hojas salen del mismo color en HLG que en PQ, y son los de la cuenta larga" {
+    provide { std.tasks.PoolTasks } {
+        // Los códigos y los colores salen de hacer la cuenta de BT.2100 aparte, con decimales y sin tablas.
+        for (hlg, pq, quiere) in [
+            ([543u16, 476, 540], [471u16, 497, 524], [183u8, 152, 136]),
+            ([409, 475, 545], [404, 494, 527], [136, 107, 91]),
+            ([697, 489, 530], [558, 500, 521], [238, 223, 210]),
+            ([582, 570, 485], [491, 540, 500], [144, 178, 220]),
+            ([401, 452, 486], [399, 480, 500], [89, 119, 73]),
+            ([369, 432, 678], [376, 466, 589], [205, 50, 50]),
+        ] {
+            let (a, b) = (liso(hlg[0], hlg[1], hlg[2], 18), liso(pq[0], pq[1], pq[2], 16))
+            for i in 0..3u64 { assert cerca_de(a[i], quiere[i]) && cerca_de(b[i], quiere[i]) }
+        }
+        // El rojo puro de BT.2020 no cabe en SDR: se queda en el rojo más fuerte que hay.
+        assert liso(294, 387, 960, 18) == [255u8, 0, 0]
+    }
+}
+priv fn cerca_de(a: u8, b: u8) -> bool { a <= b + 1 && b <= a + 1 }

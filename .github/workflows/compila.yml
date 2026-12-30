@@ -1,0 +1,62 @@
+# Recompila el programa y el panel desde el código, comprueba que sean los mismos del repo y los firma.
+# Lo pide la regla 17 del catálogo de Hermes: nada compilado sin que se sepa de dónde salió.
+# Compilar y firmar van aparte: quien corre el código no tiene permiso de firmar.
+name: Compila y firma
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compila:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Traer Blood y sus paquetes (lo único que usa la red)
+        run: RED=bridge tools/en_taller.sh blood pkg fetch
+      - name: Programa, con sus pruebas
+        run: tools/orden.sh
+      - name: Panel, con sus pruebas
+        run: tools/panel.sh
+      - name: Rehacer lo que va compilado o copiado en el plugin
+        id: poner
+        run: |
+          rm -r corte/bin corte/web corte/fuentes corte/LICENCIAS.md corte/LICENSE
+          install -D -m 755 salida/corte corte/bin/corte
+          python3 -I tools/pagina.py --plugin
+          tools/licencias.sh
+          sha256sum corte/bin/corte corte/web/panel.wasm
+      - name: Guardar lo compilado, para comparar y firmar
+        if: always() && steps.poner.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: corte
+          path: corte/
+      - name: Lo del repo es lo que sale del código
+        run: |
+          cambios=$(git status --porcelain --untracked-files=all -- corte/)
+          [ -z "$cambios" ] || { echo "$cambios"; git diff --stat -- corte/; exit 1; }
+  firma:
+    needs: compila
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: corte
+          path: corte
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            corte/bin/corte
+            corte/web/panel.wasm
+            corte/web/pagina.html
+            corte/web/js/*.js
